@@ -19,10 +19,17 @@ import { Ionicons, FontAwesome, FontAwesome5, MaterialIcons } from "@expo/vector
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api, setApiBaseUrl, getApiBaseUrl } from "../config/api";
-import { printTestSlip, INVOICE_STYLES } from "../utils/receiptPdfGenerator";
+import {
+  printTestSlip,
+  INVOICE_STYLES,
+  THEME_PRESET_DEFAULTS,
+  THEME_ACCENT_SWATCHES,
+  resolveReceiptTheme,
+} from "../utils/receiptPdfGenerator";
 import { useResponsive, ResponsiveContainer } from "../utils/responsive";
 import { THEME } from "../config/theme";
 import ScreenHeader from "../components/ScreenHeader";
+import StyledReceiptPreview from "../components/StyledReceiptPreview";
 
 export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, onProfileUpdated, initialTab = "profile" }) {
   const { isWide, headerTopPadding } = useResponsive();
@@ -61,6 +68,10 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
   );
   const [googleMapLocation, setGoogleMapLocation] = useState(user?.googleMapLocation || "");
   const [invoiceStyle, setInvoiceStyle] = useState(user?.invoiceStyle || "modern_zudio");
+  const [invoiceThemeConfig, setInvoiceThemeConfig] = useState(() =>
+    resolveReceiptTheme(user?.invoiceStyle || "modern_zudio", user?.invoiceThemeConfig || {})
+  );
+  const [inlinePreviewMode, setInlinePreviewMode] = useState("customer");
   const [saving, setSaving] = useState(false);
   const [printerSize, setPrinterSize] = useState(user?.thermalPrinterSize || "2inch");
   const [printTarget, setPrintTarget] = useState("both");
@@ -118,6 +129,9 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
         const opts = JSON.parse(stored);
         if (opts.paperWidth) setPrinterSize(opts.paperWidth);
         if (opts.invoiceStyle) setInvoiceStyle(opts.invoiceStyle);
+        if (opts.invoiceThemeConfig) {
+          setInvoiceThemeConfig(resolveReceiptTheme(opts.invoiceStyle || invoiceStyle, opts.invoiceThemeConfig));
+        }
         if (opts.printTarget) {
           setPrintTarget(opts.printTarget);
           setPreviewTab(opts.printTarget === "kot" ? "cooker" : opts.printTarget === "customer" ? "customer" : "both");
@@ -141,6 +155,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
       const opts = {
         paperWidth: printerSize,
         invoiceStyle,
+        invoiceThemeConfig,
         printTarget,
         autoPrintBill,
         showReceiptModalOnSave,
@@ -157,6 +172,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
       await AsyncStorage.setItem("billFormatOptions", JSON.stringify(opts));
       const updateRes = await api.auth.updateProfile({
         invoiceStyle,
+        invoiceThemeConfig,
         thermalPrinterSize: printerSize,
         showGoogleMapOnBill: billShowMapLocation,
         showDynamicUpiQr: billShowDynamicQr,
@@ -179,6 +195,10 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
       setSavingBillFormat(false);
     }
   };
+  const handleSelectThemePreset = (styleId) => {
+    setInvoiceStyle(styleId);
+    setInvoiceThemeConfig(resolveReceiptTheme(styleId, {}));
+  };
   const handleTestPrint = async () => {
     setTestingPrinter(true);
     try {
@@ -189,10 +209,15 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
         email: email || user?.email || "",
         gstin: gstin || user?.gstin || "",
         logo: logo || user?.logo || "",
+        fssaiNumber: fssaiNumber || user?.fssaiNumber || "",
+        upiId: upiId || user?.upiId || "",
+        googleMapLocation: googleMapLocation || user?.googleMapLocation || "",
+        invoiceThemeConfig,
       };
       const opts = {
         paperWidth: printerSize,
         invoiceStyle,
+        invoiceThemeConfig,
         printTarget,
         autoPrintBill,
         showReceiptModalOnSave,
@@ -604,9 +629,8 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                     color={active ? (tab.key === "whatsapp" ? "#059669" : "#2563EB") : "#64748B"}
                   />
                   <Text
-                    className={`text-xs font-extrabold ml-1.5 ${
-                      active ? (tab.key === "whatsapp" ? "text-emerald-700" : "text-blue-700") : "text-slate-600"
-                    }`}
+                    className={`text-xs font-extrabold ml-1.5 ${active ? (tab.key === "whatsapp" ? "text-emerald-700" : "text-blue-700") : "text-slate-600"
+                      }`}
                     numberOfLines={1}
                   >
                     {tab.label}
@@ -641,6 +665,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
           <ResponsiveContainer maxWidth={1200}>
             {activeTab === "profile" && (
               <View style={isWide ? { flexDirection: "row", gap: 16, alignItems: "flex-start" } : undefined}>
+                {/* Left Column: Store Identity, Contact & Location */}
                 <View style={isWide ? { flex: 1.05 } : undefined}>
                   <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
                     <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
@@ -780,6 +805,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                   </View>
                 </View>
 
+                {/* Right Column: Compliance, VIP Club, Security & Integrations */}
                 <View style={isWide ? { flex: 1 } : undefined}>
                   <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
                     <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
@@ -1037,56 +1063,331 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
             )}
             {activeTab === "printer" && (
               <View style={isWide ? { flexDirection: "row", gap: 16, alignItems: "flex-start" } : undefined}>
-                <View style={isWide ? { flex: 0.95 } : undefined} className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
-                  <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
-                    <View className="flex-1 pr-2">
-                      <Text className="text-sm font-extrabold text-slate-900">
-                        Receipt & PDF Themes
-                      </Text>
-                      <Text className="text-[11px] text-slate-500 mt-0.5">
-                        Choose visual styling for printed slips & digital PDFs
-                      </Text>
+                <View style={isWide ? { flex: 1.05 } : undefined}>
+                  <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                    <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
+                      <View className="flex-1 pr-2">
+                        <Text className="text-sm font-extrabold text-slate-900">
+                          Receipt & PDF Themes
+                        </Text>
+                        <Text className="text-[11px] text-slate-500 mt-0.5">
+                          Select a preset, customize colors & fonts, and preview live
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => setShowPreview(true)}
+                        className="bg-slate-900 px-3 py-1.5 rounded-xl flex-row items-center"
+                      >
+                        <Ionicons name="eye-outline" size={13} color="#FFFFFF" />
+                        <Text className="text-[11px] text-white font-bold ml-1">Full Preview</Text>
+                      </TouchableOpacity>
                     </View>
-                    <View className="bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-200">
-                      <Text className="text-[10px] text-indigo-700 font-bold">6 Themes</Text>
+                    <View className="gap-2 mb-4">
+                      {INVOICE_STYLES.map((style) => {
+                        const presetAccent = THEME_PRESET_DEFAULTS[style.id]?.accentColor || "#0F172A";
+                        const isSelected = invoiceStyle === style.id;
+                        return (
+                          <TouchableOpacity
+                            key={style.id}
+                            onPress={() => handleSelectThemePreset(style.id)}
+                            className={`p-3 rounded-xl border flex-row items-center justify-between ${isSelected
+                              ? "bg-blue-50 border-blue-600 shadow-xs"
+                              : "bg-slate-50 border-slate-200"
+                              }`}
+                          >
+                            <View className="flex-row items-center flex-1 pr-2">
+                              <View
+                                style={{
+                                  width: 14,
+                                  height: 36,
+                                  borderRadius: 6,
+                                  backgroundColor: isSelected ? invoiceThemeConfig.accentColor : presetAccent,
+                                  marginRight: 10,
+                                }}
+                              />
+                              <View className="flex-1">
+                                <View className="flex-row items-center flex-wrap gap-1.5 mb-0.5">
+                                  <Text className={`text-xs font-bold ${isSelected ? "text-blue-900" : "text-slate-800"}`}>
+                                    {style.name}
+                                  </Text>
+                                  <View className={`px-1.5 py-0.5 rounded ${isSelected ? "bg-blue-100" : "bg-slate-200"}`}>
+                                    <Text className={`text-[9.5px] font-bold ${isSelected ? "text-blue-700" : "text-slate-700"}`}>
+                                      {style.badge}
+                                    </Text>
+                                  </View>
+                                </View>
+                                <Text className="text-[11px] text-slate-500">{style.description}</Text>
+                              </View>
+                            </View>
+                            <View className="flex-row items-center gap-2">
+                              <TouchableOpacity
+                                onPress={() => {
+                                  handleSelectThemePreset(style.id);
+                                  setShowPreview(true);
+                                }}
+                                className="bg-white border border-slate-200 px-2 py-1 rounded-lg"
+                              >
+                                <Text className="text-[10px] font-bold text-slate-700">Preview</Text>
+                              </TouchableOpacity>
+                              <View
+                                className={`w-5 h-5 rounded-full border items-center justify-center ${isSelected
+                                  ? "border-blue-600 bg-blue-600"
+                                  : "border-slate-300 bg-white"
+                                  }`}
+                              >
+                                {isSelected ? <Ionicons name="checkmark" size={13} color="#FFFFFF" /> : null}
+                              </View>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    <View className="pt-3 border-t border-slate-100">
+                      <View className="flex-row items-center justify-between mb-2.5">
+                        <View className="flex-row items-center">
+                          <Ionicons name="color-palette-outline" size={16} color="#2563EB" />
+                          <Text className="text-xs font-extrabold text-slate-900 ml-1.5">
+                            Customize Theme Appearance
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => handleSelectThemePreset(invoiceStyle)}
+                          className="bg-slate-100 px-2.5 py-1 rounded-lg"
+                        >
+                          <Text className="text-[10.5px] font-bold text-slate-600">Reset Default</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <Text className="text-[11px] font-bold text-slate-600 mb-1.5">Accent Color</Text>
+                      <View className="flex-row flex-wrap gap-2 mb-3">
+                        {THEME_ACCENT_SWATCHES.map((swatch) => {
+                          const active = invoiceThemeConfig.accentColor?.toLowerCase() === swatch.color.toLowerCase();
+                          return (
+                            <TouchableOpacity
+                              key={swatch.color}
+                              onPress={() => setInvoiceThemeConfig((prev) => ({ ...prev, accentColor: swatch.color }))}
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                paddingHorizontal: 8,
+                                paddingVertical: 5,
+                                borderRadius: 10,
+                                borderWidth: 1.5,
+                                borderColor: active ? swatch.color : "#E2E8F0",
+                                backgroundColor: active ? "#EFF6FF" : "#F8FAFC",
+                              }}
+                            >
+                              <View
+                                style={{
+                                  width: 14,
+                                  height: 14,
+                                  borderRadius: 7,
+                                  backgroundColor: swatch.color,
+                                  marginRight: 5,
+                                }}
+                              />
+                              <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#1E293B" }}>
+                                {swatch.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
+                      <Text className="text-[11px] font-bold text-slate-600 mb-1.5">Header Style</Text>
+                      <View className="flex-row flex-wrap gap-1.5 mb-3">
+                        {[
+                          { id: "minimal", label: "Minimal" },
+                          { id: "banner", label: "Bold Banner" },
+                          { id: "tinted", label: "Soft Tinted" },
+                          { id: "bordered", label: "Framed Border" },
+                        ].map((h) => {
+                          const active = invoiceThemeConfig.headerStyle === h.id;
+                          return (
+                            <TouchableOpacity
+                              key={h.id}
+                              onPress={() => setInvoiceThemeConfig((prev) => ({ ...prev, headerStyle: h.id }))}
+                              style={{ flexGrow: 1 }}
+                              className={`py-2 px-2.5 rounded-xl border items-center ${active ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"}`}
+                            >
+                              <Text className={`text-[10.5px] font-bold ${active ? "text-white" : "text-slate-700"}`}>
+                                {h.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
+                      <View style={isWide ? { flexDirection: "row", gap: 10 } : undefined}>
+                        <View style={isWide ? { flex: 1 } : undefined} className="mb-3">
+                          <Text className="text-[11px] font-bold text-slate-600 mb-1.5">Typography</Text>
+                          <View className="flex-row gap-1.5">
+                            {[
+                              { id: "sans", label: "Clean Sans" },
+                              { id: "mono", label: "Mono" },
+                              { id: "serif", label: "Serif" },
+                            ].map((f) => {
+                              const active = invoiceThemeConfig.fontStyle === f.id;
+                              return (
+                                <TouchableOpacity
+                                  key={f.id}
+                                  onPress={() => setInvoiceThemeConfig((prev) => ({ ...prev, fontStyle: f.id }))}
+                                  className={`flex-1 py-2 rounded-xl border items-center ${active ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"}`}
+                                >
+                                  <Text className={`text-[10.5px] font-bold ${active ? "text-white" : "text-slate-700"}`}>
+                                    {f.label}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
+                        <View style={isWide ? { flex: 1 } : undefined} className="mb-3">
+                          <Text className="text-[11px] font-bold text-slate-600 mb-1.5">Spacing Density</Text>
+                          <View className="flex-row gap-1.5">
+                            {[
+                              { id: "compact", label: "Compact" },
+                              { id: "balanced", label: "Balanced" },
+                              { id: "spacious", label: "Spacious" },
+                            ].map((d) => {
+                              const active = invoiceThemeConfig.density === d.id;
+                              return (
+                                <TouchableOpacity
+                                  key={d.id}
+                                  onPress={() => setInvoiceThemeConfig((prev) => ({ ...prev, density: d.id }))}
+                                  className={`flex-1 py-2 rounded-xl border items-center ${active ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"}`}
+                                >
+                                  <Text className={`text-[10.5px] font-bold ${active ? "text-white" : "text-slate-700"}`}>
+                                    {d.label}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      </View>
+
+                      <Text className="text-[11px] font-bold text-slate-600 mb-1.5">Divider Line Style</Text>
+                      <View className="flex-row gap-1.5 mb-3">
+                        {[
+                          { id: "dashed", label: "Dashed" },
+                          { id: "solid", label: "Solid" },
+                          { id: "double", label: "Double" },
+                          { id: "dotted", label: "Dotted" },
+                        ].map((div) => {
+                          const active = invoiceThemeConfig.dividerStyle === div.id;
+                          return (
+                            <TouchableOpacity
+                              key={div.id}
+                              onPress={() => setInvoiceThemeConfig((prev) => ({ ...prev, dividerStyle: div.id }))}
+                              className={`flex-1 py-2 rounded-xl border items-center ${active ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"}`}
+                            >
+                              <Text className={`text-[10.5px] font-bold ${active ? "text-white" : "text-slate-700"}`}>
+                                {div.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
+                      <View className="mb-3">
+                        <Text className="text-[11px] font-bold text-slate-600 mb-1">Header Badge / Copy Label</Text>
+                        <TextInput
+                          className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-900"
+                          placeholder="e.g. TAX INVOICE or CUSTOMER COPY"
+                          placeholderTextColor="#94A3B8"
+                          value={invoiceThemeConfig.headerTag || ""}
+                          onChangeText={(txt) => setInvoiceThemeConfig((prev) => ({ ...prev, headerTag: txt }))}
+                          maxLength={32}
+                        />
+                      </View>
+
+                      <TouchableOpacity
+                        onPress={saveBillFormatSettings}
+                        disabled={savingBillFormat}
+                        className="bg-blue-600 py-2.5 rounded-xl flex-row items-center justify-center shadow-xs"
+                      >
+                        {savingBillFormat ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <>
+                            <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
+                            <Text className="text-white text-xs font-bold ml-1.5">Apply & Save Theme</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
                     </View>
                   </View>
-                  <View className="gap-2.5">
-                    {INVOICE_STYLES.map((style) => (
+
+                  <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                    <View className="flex-row items-center justify-between mb-3 pb-2 border-b border-slate-100">
+                      <View>
+                        <Text className="text-sm font-extrabold text-slate-900">
+                          Live Receipt & PDF Preview
+                        </Text>
+                        <Text className="text-[11px] text-slate-500">
+                          Updates automatically as you customize above
+                        </Text>
+                      </View>
                       <TouchableOpacity
-                        key={style.id}
-                        onPress={() => setInvoiceStyle(style.id)}
-                        className={`p-3 rounded-xl border flex-row items-center justify-between ${invoiceStyle === style.id
-                            ? "bg-blue-50 border-blue-600 shadow-xs"
-                            : "bg-slate-50 border-slate-200"
-                          }`}
+                        onPress={() => setShowPreview(true)}
+                        className="bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg flex-row items-center"
                       >
-                        <View className="flex-1 pr-2">
-                          <View className="flex-row items-center flex-wrap gap-1.5 mb-0.5">
-                            <Text
-                              className={`text-xs font-bold ${invoiceStyle === style.id ? "text-blue-900" : "text-slate-800"
-                                }`}
-                            >
-                              {style.name}
-                            </Text>
-                            <View className={`px-1.5 py-0.5 rounded ${invoiceStyle === style.id ? "bg-blue-100" : "bg-slate-200"}`}>
-                              <Text className={`text-[9.5px] font-bold ${invoiceStyle === style.id ? "text-blue-700" : "text-slate-700"}`}>{style.badge}</Text>
-                            </View>
-                          </View>
-                          <Text className="text-[11px] text-slate-500">{style.description}</Text>
-                        </View>
-                        <View
-                          className={`w-5 h-5 rounded-full border items-center justify-center ${invoiceStyle === style.id
-                              ? "border-blue-600 bg-blue-600"
-                              : "border-slate-300 bg-white"
-                            }`}
-                        >
-                          {invoiceStyle === style.id ? (
-                            <Ionicons name="checkmark" size={13} color="#FFFFFF" />
-                          ) : null}
-                        </View>
+                        <Ionicons name="expand-outline" size={13} color="#2563EB" />
+                        <Text className="text-[10.5px] font-bold text-blue-700 ml-1">Expand</Text>
                       </TouchableOpacity>
-                    ))}
+                    </View>
+
+                    <View className="flex-row bg-slate-100 rounded-xl p-1 mb-3">
+                      {[
+                        { id: "customer", label: "Customer Copy" },
+                        { id: "cooker", label: "Cooker KOT" },
+                        { id: "both", label: "Both Slips" },
+                      ].map((tab) => (
+                        <TouchableOpacity
+                          key={tab.id}
+                          onPress={() => setInlinePreviewMode(tab.id)}
+                          className={`flex-1 py-1.5 rounded-lg items-center ${inlinePreviewMode === tab.id ? "bg-white shadow-xs" : ""}`}
+                        >
+                          <Text className={`text-[11px] font-bold ${inlinePreviewMode === tab.id ? "text-blue-700" : "text-slate-600"}`}>
+                            {tab.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    <View className="bg-slate-100 rounded-2xl p-3 border border-slate-200">
+                      <StyledReceiptPreview
+                        invoiceStyle={invoiceStyle}
+                        themeConfig={invoiceThemeConfig}
+                        store={{
+                          businessName: businessName || user?.businessName || "MY STORE",
+                          address: address || user?.address || "",
+                          phone: user?.phone || "",
+                          email: email || user?.email || "",
+                          gstin: gstin || user?.gstin || "",
+                          fssaiNumber: fssaiNumber || user?.fssaiNumber || "",
+                          logo: logo || user?.logo || "",
+                          upiId: upiId || user?.upiId || "",
+                          googleMapLocation: googleMapLocation || user?.googleMapLocation || "",
+                        }}
+                        options={{
+                          paperWidth: printerSize,
+                          printTarget,
+                          showLogo: billShowLogo,
+                          showTokenNumber: billShowToken,
+                          showCustomerPhone: billShowPhone,
+                          showEmail: billShowEmail,
+                          showGstin: billShowGstin,
+                          showBillType: billShowType,
+                          showGoogleMapLocation: billShowMapLocation,
+                          showDynamicUpiQr: billShowDynamicQr,
+                          footerNote: billFooter,
+                        }}
+                        mode={inlinePreviewMode}
+                      />
+                    </View>
                   </View>
                 </View>
 
@@ -1139,8 +1440,8 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                         }}
                         style={{ flexBasis: isWide ? "23%" : "48%", flexGrow: 1 }}
                         className={`py-2.5 px-2 rounded-xl border items-center justify-center ${printTarget === t.key
-                            ? "bg-blue-600 border-blue-600 shadow-xs"
-                            : "bg-slate-50 border-slate-200"
+                          ? "bg-blue-600 border-blue-600 shadow-xs"
+                          : "bg-slate-50 border-slate-200"
                           }`}
                       >
                         <Ionicons
@@ -1164,8 +1465,8 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                         key={size}
                         onPress={() => setPrinterSize(size)}
                         className={`flex-1 py-2.5 rounded-xl border items-center ${printerSize === size
-                            ? "bg-blue-600 border-blue-600 shadow-xs"
-                            : "bg-slate-50 border-slate-200"
+                          ? "bg-blue-600 border-blue-600 shadow-xs"
+                          : "bg-slate-50 border-slate-200"
                           }`}
                       >
                         <Text
@@ -1278,22 +1579,22 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                     <View className="flex-row items-center bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200">
                       <View
                         className={`w-2.5 h-2.5 rounded-full mr-1.5 ${waStatus === "connected"
-                            ? "bg-emerald-500"
-                            : waStatus === "reconnecting"
-                              ? "bg-amber-500"
-                              : waStatus === "scan_qr"
-                                ? "bg-blue-500"
-                                : "bg-slate-400"
+                          ? "bg-emerald-500"
+                          : waStatus === "reconnecting"
+                            ? "bg-amber-500"
+                            : waStatus === "scan_qr"
+                              ? "bg-blue-500"
+                              : "bg-slate-400"
                           }`}
                       />
                       <Text
                         className={`text-xs font-bold ${waStatus === "connected"
-                            ? "text-emerald-700"
-                            : waStatus === "reconnecting"
-                              ? "text-amber-700"
-                              : waStatus === "scan_qr"
-                                ? "text-blue-700"
-                                : "text-slate-600"
+                          ? "text-emerald-700"
+                          : waStatus === "reconnecting"
+                            ? "text-amber-700"
+                            : waStatus === "scan_qr"
+                              ? "text-blue-700"
+                              : "text-slate-600"
                           }`}
                       >
                         {waStatus === "connected"
@@ -1578,108 +1879,36 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
-              {(previewTab === "both" || previewTab === "customer") && (
-                <View style={{ backgroundColor: "#ffffff", borderRadius: 10, padding: 14, borderWidth: 1, borderColor: "#e5e7eb", marginBottom: previewTab === "both" ? 12 : 0 }}>
-                  <View style={{ alignItems: "center", marginBottom: 6 }}>
-                    <Text style={{ fontSize: 9, fontWeight: "700", color: "#64748B", textTransform: "uppercase", letterSpacing: 1, borderWidth: 1, borderColor: "#CBD5E1", paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                      CUSTOMER COPY
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: "center", marginBottom: 8 }}>
-                    {billShowLogo && (logo || user?.logo) ? (
-                      <Image source={{ uri: logo || user.logo }} style={{ width: 52, height: 52, borderRadius: 8, marginBottom: 4 }} />
-                    ) : null}
-                    <Text style={{ fontSize: 14, fontWeight: "900", letterSpacing: 0.5, textTransform: "uppercase", color: "#0F172A", textAlign: "center" }}>
-                      {businessName || user?.businessName || "MY STORE"}
-                    </Text>
-                    {address || user?.address ? <Text style={{ fontSize: 10.5, color: "#334155", marginTop: 2, textAlign: "center" }}>{address || user.address}</Text> : null}
-                    {user?.phone ? <Text style={{ fontSize: 10.5, color: "#334155", textAlign: "center" }}>Phone: {user.phone}</Text> : null}
-                    {billShowEmail && (email || user?.email) ? <Text style={{ fontSize: 10, color: "#475569", textAlign: "center" }}>@: {email || user.email}</Text> : null}
-                    {billShowGstin && (gstin || user?.gstin) ? <Text style={{ fontSize: 10, fontWeight: "700", color: "#0F172A", textAlign: "center" }}>GSTIN: {gstin || user.gstin}</Text> : null}
-                    {billShowMapLocation && (googleMapLocation || user?.googleMapLocation) ? (
-                      <Text style={{ fontSize: 9.5, color: "#2563EB", fontWeight: "700", textAlign: "center", marginTop: 2 }}>
-                        Google Maps Location
-                      </Text>
-                    ) : null}
-                  </View>
-                  <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#94A3B8", marginVertical: 6 }} />
-                  {billShowToken ? <Text style={{ fontSize: 11, fontWeight: "800", color: "#0F172A" }}>Bill No: 21</Text> : null}
-                  <Text style={{ fontSize: 10.5, color: "#1E293B", marginTop: 1 }}>Created On: 25/07/25 12:03 AM</Text>
-                  {billShowType ? <Text style={{ fontSize: 10.5, color: "#1E293B", marginTop: 1 }}>Bill To: Cash Sale</Text> : null}
-                  {billShowPhone ? <Text style={{ fontSize: 10.5, color: "#1E293B", marginTop: 1 }}>Customer: Dipak | 9876543210</Text> : null}
-                  <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#94A3B8", marginVertical: 6 }} />
-                  <View style={{ flexDirection: "row", borderBottomWidth: 1, borderColor: "#0F172A", paddingBottom: 3, marginBottom: 4 }}>
-                    <Text style={{ fontSize: 10.5, fontWeight: "800", flex: 3, color: "#0F172A" }}>Item Name</Text>
-                    <Text style={{ fontSize: 10.5, fontWeight: "800", width: 28, textAlign: "center", color: "#0F172A" }}>Qty</Text>
-                    <Text style={{ fontSize: 10.5, fontWeight: "800", width: 38, textAlign: "right", color: "#0F172A" }}>Rate</Text>
-                    <Text style={{ fontSize: 10.5, fontWeight: "800", width: 38, textAlign: "right", color: "#0F172A" }}>Total</Text>
-                  </View>
-                  <View style={{ flexDirection: "row", paddingVertical: 2 }}>
-                    <Text style={{ fontSize: 10.5, flex: 3, color: "#0F172A" }}>Coffee Cappuccino (Hot)</Text>
-                    <Text style={{ fontSize: 10.5, width: 28, textAlign: "center", color: "#0F172A" }}>1</Text>
-                    <Text style={{ fontSize: 10.5, width: 38, textAlign: "right", color: "#0F172A" }}>159</Text>
-                    <Text style={{ fontSize: 10.5, width: 38, textAlign: "right", fontWeight: "700", color: "#0F172A" }}>159</Text>
-                  </View>
-                  <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#94A3B8", marginVertical: 6 }} />
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#0F172A" }}>
-                    <Text style={{ fontSize: 11.5, fontWeight: "900", color: "#0F172A" }}>GRAND TOTAL</Text>
-                    <Text style={{ fontSize: 11.5, fontWeight: "900", color: "#0F172A" }}>Rs. 159.00</Text>
-                  </View>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}>
-                    <Text style={{ fontSize: 10, color: "#334155" }}>Payment</Text>
-                    <Text style={{ fontSize: 10, fontWeight: "700", color: "#0F172A" }}>CASH (PAID)</Text>
-                  </View>
-                  <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#94A3B8", marginVertical: 6 }} />
-                  <Text style={{ fontSize: 10.5, fontWeight: "700", textAlign: "center", color: "#0F172A" }}>
-                    {billFooter}
-                  </Text>
-                </View>
-              )}
-              {previewTab === "both" && (
-                <View style={{ alignItems: "center", marginVertical: 6 }}>
-                  <Text style={{ color: "#9CA3AF", fontSize: 10, letterSpacing: 2 }}>
-                    - - - - - - - - - - - - - - - - - - - - - -
-                  </Text>
-                </View>
-              )}
-              {(previewTab === "both" || previewTab === "cooker") && (
-                <View style={{ backgroundColor: "#F8FAFC", borderRadius: 12, padding: 12, borderWidth: 2, borderColor: "#0F172A" }}>
-                  <View style={{ alignItems: "center", marginBottom: 6 }}>
-                    <Text style={{ fontSize: 10, fontWeight: "900", color: "#0F172A", textTransform: "uppercase", letterSpacing: 1 }}>
-                      *** COOKER / KITCHEN KOT ***
-                    </Text>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#333", marginTop: 2 }}>
-                      {businessName || user?.businessName || "MY STORE"}
-                    </Text>
-                  </View>
-                  <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#0F172A", marginVertical: 6 }} />
-                  <Text style={{ fontFamily: "monospace", fontSize: 32, fontWeight: "900", textAlign: "center", letterSpacing: 2, color: "#0F172A" }}>
-                    TOKEN: #1
-                  </Text>
-                  <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#0F172A", marginVertical: 6 }} />
-                  <Text style={{ fontFamily: "monospace", fontSize: 11, fontWeight: "700" }}>Bill No: #INV-1001</Text>
-                  <Text style={{ fontFamily: "monospace", fontSize: 11 }}>Time: 28/10/26 08:30 PM</Text>
-                  <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#0F172A", marginVertical: 6 }} />
-                  <View style={{ flexDirection: "row", borderBottomWidth: 1, borderColor: "#000", paddingBottom: 3, marginBottom: 4 }}>
-                    <Text style={{ fontFamily: "monospace", fontSize: 11, fontWeight: "900", flex: 3 }}>
-                      ORDERED ITEM
-                    </Text>
-                    <Text style={{ fontFamily: "monospace", fontSize: 11, fontWeight: "900", width: 40, textAlign: "right" }}>QTY</Text>
-                  </View>
-                  <View style={{ flexDirection: "row", paddingVertical: 3 }}>
-                    <Text style={{ fontFamily: "monospace", fontSize: 12, fontWeight: "700", flex: 3 }}>1. Coffee Cappuccino</Text>
-                    <Text style={{ fontFamily: "monospace", fontSize: 15, fontWeight: "900", width: 40, textAlign: "right" }}>x 1</Text>
-                  </View>
-                  <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#0F172A", marginVertical: 6 }} />
-                  <Text style={{ fontFamily: "monospace", fontSize: 12, fontWeight: "900", textAlign: "center" }}>
-                    TOTAL QUANTITY: 1
-                  </Text>
-                  <Text style={{ fontSize: 10, color: "#666", textAlign: "center", marginTop: 3 }}>
-                    [ Kitchen Copy - Prepare Order ]
-                  </Text>
-                </View>
-              )}
-              <Text style={{ fontSize: 11, color: "#9CA3AF", textAlign: "center", marginTop: 8 }}>
+              <StyledReceiptPreview
+                invoiceStyle={invoiceStyle}
+                themeConfig={invoiceThemeConfig}
+                store={{
+                  businessName: businessName || user?.businessName || "MY STORE",
+                  address: address || user?.address || "",
+                  phone: user?.phone || "",
+                  email: email || user?.email || "",
+                  gstin: gstin || user?.gstin || "",
+                  fssaiNumber: fssaiNumber || user?.fssaiNumber || "",
+                  logo: logo || user?.logo || "",
+                  upiId: upiId || user?.upiId || "",
+                  googleMapLocation: googleMapLocation || user?.googleMapLocation || "",
+                }}
+                options={{
+                  paperWidth: printerSize,
+                  printTarget,
+                  showLogo: billShowLogo,
+                  showTokenNumber: billShowToken,
+                  showCustomerPhone: billShowPhone,
+                  showEmail: billShowEmail,
+                  showGstin: billShowGstin,
+                  showBillType: billShowType,
+                  showGoogleMapLocation: billShowMapLocation,
+                  showDynamicUpiQr: billShowDynamicQr,
+                  footerNote: billFooter,
+                }}
+                mode={previewTab}
+              />
+              <Text style={{ fontSize: 11, color: "#9CA3AF", textAlign: "center", marginTop: 10 }}>
                 Paper size: {printerSize} · Target: {printTarget.toUpperCase()}
               </Text>
             </ScrollView>

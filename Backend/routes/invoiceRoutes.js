@@ -9,7 +9,7 @@ import Table from "../models/Table.js";
 import Area from "../models/Area.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { sendWhatsAppMessage, sendWhatsAppDocument, normalizeWhatsAppNumber, getWhatsAppStatus } from "../services/whatsappService.js";
-import { generateInvoicePdfBuffer } from "../services/pdfService.js";
+import { generateInvoicePdfBuffer, resolveInvoiceTheme } from "../services/pdfService.js";
 import { enqueueJob } from "../services/jobQueueService.js";
 import { invalidateUserCache } from "../services/cacheService.js";
 const router = express.Router();
@@ -76,13 +76,45 @@ async function getNextDailyInvoiceNumber(userId) {
   return (maxNumber + 1).toString();
 }
 
+function escapeHtml(str = "") {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeFormatPublicIstDate(rawDate) {
+  const parsed = rawDate ? new Date(rawDate) : new Date();
+  const safe = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    })
+      .format(safe)
+      .replace(",", "");
+  } catch {
+    return safe.toISOString().slice(0, 16).replace("T", " ");
+  }
+}
+
 router.get("/public/:id/pdf", async (req, res) => {
   try {
-    const invoice = await Invoice.findById(req.params.id);
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).send("Invoice not found or invalid link.");
+    }
+    const invoice = await Invoice.findById(req.params.id).lean();
     if (!invoice) {
       return res.status(404).send("Invoice not found or expired.");
     }
-    const storeUser = await User.findById(invoice.userId);
+    const storeUser = invoice.userId ? await User.findById(invoice.userId).select("-password").lean() : null;
     const pdfBuffer = await generateInvoicePdfBuffer(invoice, storeUser || {});
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
@@ -98,57 +130,89 @@ router.get("/public/:id/pdf", async (req, res) => {
     return res.status(500).send("Failed to render invoice PDF.");
   }
 });
+
 router.get("/public/:id", async (req, res) => {
   try {
-    const invoice = await Invoice.findById(req.params.id);
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).send("Invoice not found.");
+    }
+    const invoice = await Invoice.findById(req.params.id).lean();
     if (!invoice) {
       return res.status(404).send("Invoice not found.");
     }
-    const storeUser = await User.findById(invoice.userId);
+    const storeUser = invoice.userId
+      ? await User.findById(invoice.userId)
+          .select("businessName phone whatsappNumber address gstin fssaiNumber googleMapLocation showGoogleMapOnBill invoiceStyle invoiceThemeConfig billFooterMessage")
+          .lean()
+      : null;
+
+    const theme = resolveInvoiceTheme(storeUser || {});
     const storeName = storeUser?.businessName || invoice.businessName || "My Store";
     const phone = storeUser?.phone || storeUser?.whatsappNumber || "";
-    const rawDate = invoice.createdAt || invoice.invoiceDate || new Date();
-    const petpoojaDate = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Kolkata",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(new Date(rawDate)).replace(",", "");
-    const itemsHtml = (invoice.items || [])
+    const petpoojaDate = safeFormatPublicIstDate(invoice.createdAt || invoice.invoiceDate);
+
+    const fontStack =
+      theme.fontStyle === "mono"
+        ? "'Courier New', Courier, monospace"
+        : theme.fontStyle === "serif"
+        ? "Georgia, 'Times New Roman', serif"
+        : "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+
+    const dividerBorder =
+      theme.dividerStyle === "solid"
+        ? `1px solid ${theme.accentColor}`
+        : theme.dividerStyle === "double"
+        ? `3px double ${theme.accentColor}`
+        : theme.dividerStyle === "dotted"
+        ? "1.5px dotted #94A3B8"
+        : "1.5px dashed #CBD5E1";
+
+    const items = Array.isArray(invoice.items) ? invoice.items : [];
+    const itemsHtml = items
       .map(
         (it, idx) => `
-      <tr style="border-bottom: 1px solid #F1F5F9; ${idx % 2 === 1 ? 'background:#F8FAFC;' : ''}">
-        <td style="padding: 12px 10px; font-size: 13.5px; font-weight: 600; color: #0F172A;">${it.name}</td>
-        <td style="padding: 12px 6px; font-size: 13px; text-align: center; color: #475569;">${it.quantity}</td>
-        <td style="padding: 12px 6px; font-size: 13px; text-align: right; color: #475569;">Rs. ${Number(it.sellingPrice || it.price || 0).toFixed(0)}</td>
-        <td style="padding: 12px 10px; font-size: 13.5px; text-align: right; font-weight: 700; color: #0F172A;">Rs. ${Number(it.total || 0).toFixed(0)}</td>
+      <tr style="border-bottom: 1px solid #F1F5F9; ${idx % 2 === 1 ? "background:#F8FAFC;" : ""}">
+        <td style="padding: 10px; font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(it?.name || "Item")}${theme.styleId === "gst_detailed" && it?.hsnCode ? ` <span style="color:#64748B;font-size:11px;">(${escapeHtml(it.hsnCode)})</span>` : ""}</td>
+        <td style="padding: 10px 6px; font-size: 13px; text-align: center; color: #475569;">${Number(it?.quantity || 0)}</td>
+        <td style="padding: 10px 6px; font-size: 13px; text-align: right; color: #475569;">Rs. ${Number(it?.sellingPrice || it?.price || 0).toFixed(0)}</td>
+        <td style="padding: 10px; font-size: 13px; text-align: right; font-weight: 700; color: #0F172A;">Rs. ${Number(it?.total || 0).toFixed(0)}</td>
       </tr>
     `
       )
       .join("");
-    const isPaid = (invoice.paymentStatus || "PAID").toUpperCase() === "PAID";
-    const totalSavings = (invoice.discountTotal || 0) + (invoice.regularDiscountAmount || 0);
-    const shouldShowMap = (
+
+    const isPaid = String(invoice.paymentStatus || "PAID").toUpperCase() === "PAID";
+    const totalSavings = Number(invoice.discountTotal || 0) + Number(invoice.regularDiscountAmount || 0);
+    const rawMapLoc = String(storeUser?.googleMapLocation || invoice.googleMapLocation || "").trim();
+    const shouldShowMap =
       storeUser?.showGoogleMapOnBill !== false &&
       invoice.showGoogleMapOnBill !== false &&
-      Boolean(storeUser?.googleMapLocation || invoice.googleMapLocation)
-    );
+      Boolean(rawMapLoc);
+    const safeMapUrl = rawMapLoc
+      ? rawMapLoc.startsWith("http://") || rawMapLoc.startsWith("https://")
+        ? rawMapLoc
+        : `https://${rawMapLoc}`
+      : "";
+
+    const isBanner = theme.headerStyle === "banner";
+    const isTinted = theme.headerStyle === "tinted";
+    const isBordered = theme.headerStyle === "bordered";
+    const headerBg = isBanner ? theme.accentColor : isTinted ? "#F1F5F9" : "#FFFFFF";
+    const headerText = isBanner ? "#FFFFFF" : "#0F172A";
+    const headerSubText = isBanner ? "#E2E8F0" : "#64748B";
+    const footerMsg = storeUser?.billFooterMessage || invoice.billFooterMessage || "Thank you for dining with us! Have a wonderful day.";
+
     const html = `
       <!DOCTYPE html>
       <html lang="en">
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Invoice #${invoice.invoiceNumber} - ${storeName}</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+        <title>Invoice #${escapeHtml(invoice.invoiceNumber || "1")} - ${escapeHtml(storeName)}</title>
         <style>
           * { box-sizing: border-box; margin: 0; padding: 0; }
           body {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: ${fontStack};
             background: #0B0F19;
             min-height: 100vh;
             display: flex;
@@ -164,28 +228,28 @@ router.get("/public/:id", async (req, res) => {
             box-shadow: 0 20px 50px rgba(0,0,0,0.3);
             overflow: hidden;
             position: relative;
+            ${isBordered ? `border: 2.5px solid ${theme.accentColor};` : ""}
           }
-          .accent-top { height: 6px; background: linear-gradient(90deg, #0F172A 0%, #059669 100%); }
-          .header { padding: 24px 20px 16px; text-align: center; }
-          .store-name { font-size: 19px; font-weight: 800; color: #0F172A; text-transform: uppercase; letter-spacing: 0.5px; }
-          .badges { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+          .accent-top { height: 6px; background: ${theme.accentColor}; }
+          .header { padding: 22px 20px 16px; text-align: center; background: ${headerBg}; border-bottom: ${dividerBorder}; }
+          .store-name { font-size: 19px; font-weight: 800; color: ${headerText}; text-transform: uppercase; letter-spacing: 0.5px; }
+          .badges { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
           .pill { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; }
-          .pill-tax { background: #F1F5F9; color: #334155; }
-          .pill-status { background: ${isPaid ? '#DCFCE7' : '#FEE2E2'}; color: ${isPaid ? '#15803D' : '#B91C1C'}; }
-          .token-box { margin: 12px 20px; background: #F8FAFC; border: 1.5px dashed #CBD5E1; border-radius: 14px; padding: 10px; text-align: center; }
+          .pill-tax { background: ${isBanner ? "rgba(255,255,255,0.18)" : "#F1F5F9"}; color: ${isBanner ? "#FFFFFF" : theme.accentColor}; }
+          .pill-status { background: ${isPaid ? "#DCFCE7" : "#FEE2E2"}; color: ${isPaid ? "#15803D" : "#B91C1C"}; }
+          .token-box { margin: 14px 20px; background: #F8FAFC; border: ${dividerBorder}; border-radius: 14px; padding: 10px; text-align: center; }
           .token-lbl { font-size: 10px; font-weight: 700; color: #64748B; letter-spacing: 1px; text-transform: uppercase; }
-          .token-num { font-size: 26px; font-weight: 800; color: #0F172A; }
+          .token-num { font-size: 26px; font-weight: 800; color: ${theme.accentColor}; }
           .meta-box { margin: 0 20px 12px; background: #F8FAFC; border-radius: 14px; padding: 12px 14px; font-size: 12.5px; color: #334155; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
           .meta-item b { color: #0F172A; }
           .table-box { padding: 0 16px; }
           .table { width: 100%; border-collapse: collapse; }
-          .table th { padding: 8px 10px; background: #0F172A; color: white; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+          .table th { padding: 8px 10px; background: ${theme.accentColor}; color: white; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
           .table th:first-child { border-top-left-radius: 8px; }
           .table th:last-child { border-top-right-radius: 8px; }
-          .total-box { margin: 16px 20px 10px; background: #0F172A; color: white; padding: 16px 18px; border-radius: 16px; display: flex; justify-content: space-between; align-items: center; }
+          .total-box { margin: 16px 20px 10px; background: ${theme.accentColor}; color: white; padding: 16px 18px; border-radius: 16px; display: flex; justify-content: space-between; align-items: center; }
           .savings-card { margin: 0 20px 12px; background: #DCFCE7; border: 1px solid #86EFAC; color: #15803D; padding: 10px; border-radius: 12px; text-align: center; font-size: 12.5px; font-weight: 700; }
-          .btn-download { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 12px 20px; background: #059669; color: white; text-decoration: none; font-weight: 700; font-size: 14.5px; padding: 14px; border-radius: 14px; box-shadow: 0 4px 14px rgba(5,150,105,0.3); transition: transform 0.15s; }
-          .btn-download:active { transform: scale(0.98); }
+          .btn-download { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 12px 20px; background: #059669; color: white; text-decoration: none; font-weight: 700; font-size: 14.5px; padding: 14px; border-radius: 14px; box-shadow: 0 4px 14px rgba(5,150,105,0.3); }
           .footer { text-align: center; font-size: 11.5px; color: #64748B; padding: 10px 20px 22px; }
         </style>
       </head>
@@ -193,36 +257,37 @@ router.get("/public/:id", async (req, res) => {
         <div class="card">
           <div class="accent-top"></div>
           <div class="header">
-            <div class="store-name">${storeName}</div>
+            <div class="store-name">${escapeHtml(storeName)}</div>
             <div class="badges">
-              <span class="pill pill-tax">TAX INVOICE</span>
-              <span class="pill pill-status">${isPaid ? 'PAID' : 'DUE'}</span>
+              <span class="pill pill-tax">${escapeHtml(theme.headerTag || "TAX INVOICE")}</span>
+              <span class="pill pill-status">${isPaid ? "PAID" : "DUE"}</span>
             </div>
-            ${storeUser?.address ? `<div style="font-size: 11.5px; color: #64748B; margin-top: 4px;">${storeUser.address}</div>` : ''}
-            ${phone ? `<div style="font-size: 11.5px; color: #64748B;">Phone: ${phone}</div>` : ''}
-            ${shouldShowMap ? `
+            ${storeUser?.address ? `<div style="font-size: 11.5px; color: ${headerSubText}; margin-top: 6px;">${escapeHtml(storeUser.address)}</div>` : ""}
+            ${phone ? `<div style="font-size: 11.5px; color: ${headerSubText};">Phone: ${escapeHtml(phone)}</div>` : ""}
+            ${storeUser?.gstin ? `<div style="font-size: 11px; font-weight: 700; color: ${headerText}; margin-top: 2px;">GSTIN: ${escapeHtml(storeUser.gstin)}</div>` : ""}
+            ${shouldShowMap && safeMapUrl ? `
               <div style="margin-top: 8px;">
-                <a href="${(storeUser?.googleMapLocation || invoice.googleMapLocation).startsWith('http') ? (storeUser?.googleMapLocation || invoice.googleMapLocation) : 'https://' + (storeUser?.googleMapLocation || invoice.googleMapLocation)}" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #2563EB; background: #EFF6FF; border: 1px solid #BFDBFE; padding: 4px 12px; border-radius: 20px; text-decoration: none;">
-                  📍 Open Store on Google Maps
+                <a href="${escapeHtml(safeMapUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #2563EB; background: #EFF6FF; border: 1px solid #BFDBFE; padding: 4px 12px; border-radius: 20px; text-decoration: none;">
+                  Open Store on Google Maps
                 </a>
               </div>
-            ` : ''}
+            ` : ""}
           </div>
           <div class="token-box">
             <div class="token-lbl">Order / Token Number</div>
-            <div class="token-num">#${invoice.invoiceNumber || '1'}</div>
+            <div class="token-num">#${escapeHtml(invoice.invoiceNumber || "1")}</div>
           </div>
           <div class="meta-box">
-            <div class="meta-item">Bill No: <b>#${invoice.invoiceNumber}</b></div>
-            <div class="meta-item">Date: <b>${petpoojaDate}</b></div>
-            <div class="meta-item">Customer: <b>${invoice.partyName || "Customer"}</b></div>
-            <div class="meta-item">Payment: <b style="color: #059669;">${invoice.paymentMode || "CASH"}</b></div>
+            <div class="meta-item">Bill No: <b>#${escapeHtml(invoice.invoiceNumber || "1")}</b></div>
+            <div class="meta-item">Date: <b>${escapeHtml(petpoojaDate)}</b></div>
+            <div class="meta-item">Customer: <b>${escapeHtml(invoice.partyName || "Customer")}</b></div>
+            <div class="meta-item">Payment: <b style="color: #059669;">${escapeHtml(invoice.paymentMode || "CASH")}</b></div>
           </div>
           <div class="table-box">
             <table class="table">
               <thead>
                 <tr>
-                  <th style="text-align: left;">Item</th>
+                  <th style="text-align: left;">${theme.styleId === "gst_detailed" ? "Item (HSN)" : "Item"}</th>
                   <th style="text-align: center;">Qty</th>
                   <th style="text-align: right;">Rate</th>
                   <th style="text-align: right;">Total</th>
@@ -235,25 +300,26 @@ router.get("/public/:id", async (req, res) => {
             <span style="font-size: 13.5px; font-weight: 600; letter-spacing: 0.5px;">GRAND TOTAL</span>
             <span style="font-size: 22px; font-weight: 800;">Rs. ${Number(invoice.grandTotal || 0).toFixed(2)}</span>
           </div>
-          ${totalSavings > 0 ? `<div class="savings-card">🎉 TOTAL SAVINGS: Rs. ${totalSavings.toFixed(0)} ON THIS BILL</div>` : ''}
-          <a class="btn-download" href="/api/invoices/public/${invoice._id}/pdf" download="Bill_${invoice.invoiceNumber || 'receipt'}.pdf">
-            📥 Download Official PDF Receipt
+          ${totalSavings > 0 ? `<div class="savings-card">TOTAL SAVINGS: Rs. ${totalSavings.toFixed(0)} ON THIS BILL</div>` : ""}
+          <a class="btn-download" href="/api/invoices/public/${encodeURIComponent(String(invoice._id))}/pdf" download="Bill_${escapeHtml(invoice.invoiceNumber || "receipt")}.pdf">
+            Download Official PDF Receipt
           </a>
-          ${shouldShowMap ? `
-            <a href="${(storeUser?.googleMapLocation || invoice.googleMapLocation).startsWith('http') ? (storeUser?.googleMapLocation || invoice.googleMapLocation) : 'https://' + (storeUser?.googleMapLocation || invoice.googleMapLocation)}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 20px 10px; background: #EFF6FF; border: 1.5px solid #2563EB; color: #2563EB; text-decoration: none; font-weight: 700; font-size: 13.5px; padding: 12px; border-radius: 14px;">
-              📍 Get Directions on Google Maps
+          ${shouldShowMap && safeMapUrl ? `
+            <a href="${escapeHtml(safeMapUrl)}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 20px 10px; background: #EFF6FF; border: 1.5px solid #2563EB; color: #2563EB; text-decoration: none; font-weight: 700; font-size: 13.5px; padding: 12px; border-radius: 14px;">
+              Get Directions on Google Maps
             </a>
-          ` : ''}
+          ` : ""}
           <div class="footer">
-            Thank you for dining with us! Have a wonderful day.
+            ${escapeHtml(footerMsg)}
           </div>
         </div>
       </body>
       </html>
     `;
-    res.setHeader("Content-Type", "text/html");
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.send(html);
   } catch (err) {
+    console.error("Public invoice render error:", err.message);
     return res.status(500).send("Error loading bill.");
   }
 });
@@ -1451,7 +1517,10 @@ router.delete("/:id", async (req, res) => {
 
 router.get("/:id/pdf", async (req, res) => {
   try {
-    const invoice = await Invoice.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ success: false, message: "Invoice not found" });
+    }
+    const invoice = await Invoice.findOne({ _id: req.params.id, userId: req.user._id }).lean();
     if (!invoice) {
       return res.status(404).json({ success: false, message: "Invoice not found" });
     }

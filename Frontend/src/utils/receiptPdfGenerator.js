@@ -4,6 +4,86 @@ import * as Sharing from "expo-sharing";
 import * as Print from "expo-print";
 import { getApiBaseUrl, getAuthToken, loadStoredToken } from "../config/api";
 
+export const THEME_PRESET_DEFAULTS = {
+  modern_zudio: {
+    accentColor: "#0F172A",
+    headerStyle: "minimal",
+    fontStyle: "sans",
+    dividerStyle: "dashed",
+    density: "balanced",
+    headerTag: "CUSTOMER COPY",
+  },
+  classic_thermal: {
+    accentColor: "#0F172A",
+    headerStyle: "minimal",
+    fontStyle: "mono",
+    dividerStyle: "dashed",
+    density: "balanced",
+    headerTag: "CASH MEMO",
+  },
+  elegant_cafe: {
+    accentColor: "#78350F",
+    headerStyle: "bordered",
+    fontStyle: "serif",
+    dividerStyle: "double",
+    density: "spacious",
+    headerTag: "BISTRO RECEIPT",
+  },
+  gst_detailed: {
+    accentColor: "#1E3A8A",
+    headerStyle: "tinted",
+    fontStyle: "sans",
+    dividerStyle: "solid",
+    density: "balanced",
+    headerTag: "TAX INVOICE",
+  },
+  minimal_compact: {
+    accentColor: "#334155",
+    headerStyle: "minimal",
+    fontStyle: "mono",
+    dividerStyle: "dotted",
+    density: "compact",
+    headerTag: "RECEIPT",
+  },
+  dark_voucher: {
+    accentColor: "#0F172A",
+    headerStyle: "banner",
+    fontStyle: "sans",
+    dividerStyle: "solid",
+    density: "balanced",
+    headerTag: "OFFICIAL RECEIPT",
+  },
+};
+
+export const THEME_ACCENT_SWATCHES = [
+  { label: "Obsidian", color: "#0F172A" },
+  { label: "Cobalt", color: "#2563EB" },
+  { label: "Emerald", color: "#059669" },
+  { label: "Amber", color: "#B45309" },
+  { label: "Espresso", color: "#78350F" },
+  { label: "Crimson", color: "#DC2626" },
+  { label: "Indigo", color: "#4F46E5" },
+];
+
+export function resolveReceiptTheme(invoiceStyle = "modern_zudio", customConfig = {}) {
+  const base = THEME_PRESET_DEFAULTS[invoiceStyle] || THEME_PRESET_DEFAULTS.modern_zudio;
+  const cfg = customConfig && typeof customConfig === "object" ? customConfig : {};
+  return {
+    accentColor: /^#[0-9A-Fa-f]{6}$/.test(String(cfg.accentColor || "").trim())
+      ? String(cfg.accentColor).trim()
+      : base.accentColor,
+    headerStyle: ["minimal", "banner", "bordered", "tinted"].includes(cfg.headerStyle)
+      ? cfg.headerStyle
+      : base.headerStyle,
+    fontStyle: ["sans", "mono", "serif"].includes(cfg.fontStyle) ? cfg.fontStyle : base.fontStyle,
+    dividerStyle: ["dashed", "solid", "double", "dotted"].includes(cfg.dividerStyle)
+      ? cfg.dividerStyle
+      : base.dividerStyle,
+    density: ["compact", "balanced", "spacious"].includes(cfg.density) ? cfg.density : base.density,
+    headerTag: String(cfg.headerTag || base.headerTag || "CUSTOMER COPY").trim() || "CUSTOMER COPY",
+  };
+}
+
 export const INVOICE_STYLES = [
   {
     id: "modern_zudio",
@@ -38,7 +118,7 @@ export const INVOICE_STYLES = [
   {
     id: "dark_voucher",
     name: "Contemporary Voucher",
-    description: "Dark header banner, high-impact totals & modern contrast",
+    description: "Bold accent header banner, high-impact totals & modern contrast",
     badge: "Stylish",
   },
 ];
@@ -152,65 +232,74 @@ function formatReceiptDate(dateStr) {
   }
 }
 
-function getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle = "modern_zudio") {
-  let styleSpecificCss = "";
+function getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle = "modern_zudio", themeConfig = {}) {
+  const theme = resolveReceiptTheme(invoiceStyle, themeConfig);
+  const fontFamily =
+    theme.fontStyle === "serif"
+      ? "'Georgia', serif"
+      : theme.fontStyle === "mono"
+      ? "'Courier New', Courier, monospace"
+      : "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif";
 
-  if (invoiceStyle === "elegant_cafe") {
-    styleSpecificCss = `
-      body { font-family: 'Georgia', serif; }
-      .receipt { border: 1.5px solid #D1D5DB; }
-      .divider { border-top: 1px double #9CA3AF; }
-      .copy-badge { font-family: 'Georgia', serif; letter-spacing: 2px; border-color: #4B5563; }
-      .store-name { font-family: 'Georgia', serif; letter-spacing: 2px; }
-      .grand-total td { font-family: 'Georgia', serif; border-top: 2px solid #374151; }
-    `;
-  } else if (invoiceStyle === "modern_zudio") {
-    styleSpecificCss = `
-      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; }
-      .receipt { border: 1px solid #E2E8F0; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
-      .copy-badge { background: transparent; color: #475569; border: 1px solid #CBD5E1; border-radius: 4px; padding: 1px 6px; font-size: 9px; }
-      .store-name { letter-spacing: 0.4px; color: #0F172A; }
-      .divider { border-top: 1px dashed #94A3B8; }
-      .grand-total td { border-top: 1.5px solid #0F172A; border-bottom: 1.5px solid #0F172A; color: #0F172A; padding: 5px 0 !important; }
-      .savings-pill { color: #059669; padding: 4px 0; text-align: center; font-weight: 700; margin: 4px 0; font-size: 10.5px; }
-    `;
-  } else if (invoiceStyle === "gst_detailed") {
-    styleSpecificCss = `
-      body { font-family: Arial, sans-serif; }
-      .receipt { border: 1.5px solid #000; }
-      .divider { border-top: 1px solid #000; }
-      .items-table { border: 1px solid #000; }
-      .items-table th { background: #E2E8F0; border-bottom: 1px solid #000; border-right: 1px solid #CBD5E1; }
-      .items-table td { border-bottom: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; padding: 3px !important; }
-      .grand-total td { border-top: 2px solid #000; background: #F1F5F9; }
-      .sign-box { border-top: 1px solid #000; margin-top: 16px; padding-top: 25px; text-align: right; font-size: 10px; font-weight: 700; }
-    `;
-  } else if (invoiceStyle === "minimal_compact") {
-    styleSpecificCss = `
-      .receipt { padding: 6px 4px !important; }
-      .store-name { font-size: 13px !important; margin: 2px 0 !important; }
-      .meta { font-size: 10px !important; margin: 1px 0 !important; }
-      .divider { margin: 3px 0 !important; }
-      .items-table td { padding: 1px 2px !important; font-size: 10.5px !important; }
-      .grand-total td { font-size: 13px !important; padding-top: 2px !important; }
-      .footer { margin-top: 4px !important; font-size: 10px !important; }
-    `;
-  } else if (invoiceStyle === "dark_voucher") {
-    styleSpecificCss = `
-      .receipt { border: 2px solid #000000; }
-      .header { background: #000000; color: #FFFFFF; padding: 8px 4px; margin: -10px -10px 8px -10px; }
+  const dividerRule =
+    theme.dividerStyle === "solid"
+      ? `1px solid ${theme.accentColor}`
+      : theme.dividerStyle === "double"
+      ? `3px double ${theme.accentColor}`
+      : theme.dividerStyle === "dotted"
+      ? "1px dotted #64748B"
+      : "1px dashed #64748B";
+
+  const padV = theme.density === "compact" ? "6px" : theme.density === "spacious" ? "20px" : isNarrow ? "12px" : "18px";
+  const padH = theme.density === "compact" ? "5px" : theme.density === "spacious" ? "18px" : isNarrow ? "10px" : "16px";
+  const rowPad = theme.density === "compact" ? "1px 2px" : theme.density === "spacious" ? "5px 4px" : "3px 2px";
+
+  let headerCss = "";
+  if (theme.headerStyle === "banner") {
+    headerCss = `
+      .receipt { border: 2px solid ${theme.accentColor}; }
+      .header { background: ${theme.accentColor}; color: #FFFFFF; padding: 10px 6px; margin: -4px -4px 8px -4px; border-radius: 4px; }
       .header .store-name { color: #FFFFFF !important; }
       .header div { color: #E2E8F0; }
-      .copy-badge { background: #FFFFFF; color: #000000; font-weight: 900; }
-      .grand-total td { background: #000000; color: #FFFFFF; padding: 4px !important; }
+      .copy-badge { background: ${theme.accentColor}; color: #FFFFFF; border-color: ${theme.accentColor}; font-weight: 900; }
+      .grand-total td { background: ${theme.accentColor}; color: #FFFFFF; padding: 5px 4px !important; }
+    `;
+  } else if (theme.headerStyle === "tinted") {
+    headerCss = `
+      .receipt { border: 1.5px solid ${theme.accentColor}; }
+      .header { background: #F1F5F9; border-top: 4px solid ${theme.accentColor}; padding: 10px 6px; border-radius: 4px; margin-bottom: 6px; }
+      .copy-badge { background: #F1F5F9; color: ${theme.accentColor}; border-color: ${theme.accentColor}; }
+      .grand-total td { background: #F1F5F9; color: ${theme.accentColor}; border-top: 2px solid ${theme.accentColor}; border-bottom: 2px solid ${theme.accentColor}; padding: 5px 4px !important; }
+    `;
+  } else if (theme.headerStyle === "bordered") {
+    headerCss = `
+      .receipt { border: 2px solid ${theme.accentColor}; }
+      .copy-badge { color: ${theme.accentColor}; border-color: ${theme.accentColor}; }
+      .grand-total td { border-top: 2px solid ${theme.accentColor}; color: ${theme.accentColor}; }
+    `;
+  } else {
+    headerCss = `
+      .receipt { border: 1px solid #E2E8F0; }
+      .copy-badge { background: transparent; color: ${theme.accentColor}; border: 1px solid #CBD5E1; border-radius: 4px; padding: 1px 6px; font-size: 9px; }
+      .grand-total td { border-top: 1.5px solid ${theme.accentColor}; border-bottom: 1.5px solid ${theme.accentColor}; color: ${theme.accentColor}; padding: 5px 0 !important; }
+    `;
+  }
+
+  let styleSpecificCss = "";
+  if (invoiceStyle === "gst_detailed") {
+    styleSpecificCss = `
+      .items-table { border: 1px solid ${theme.accentColor}; }
+      .items-table th { background: #E2E8F0; color: ${theme.accentColor}; border-bottom: 1px solid ${theme.accentColor}; border-right: 1px solid #CBD5E1; }
+      .items-table td { border-bottom: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; padding: ${rowPad} !important; }
+      .sign-box { border-top: 1px solid ${theme.accentColor}; margin-top: 16px; padding-top: 25px; text-align: right; font-size: 10px; font-weight: 700; color: ${theme.accentColor}; }
     `;
   }
 
   return `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Courier New', Courier, monospace;
-      font-size: ${fontBase};
+      font-family: ${fontFamily};
+      font-size: ${theme.density === "compact" ? "10.5px" : fontBase};
       background: #f5f5f5;
       display: flex;
       flex-direction: column;
@@ -220,7 +309,7 @@ function getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle = "mode
     .receipt {
       width: ${receiptWidth};
       background: #fff;
-      padding: ${isNarrow ? "12px 10px" : "20px 18px"};
+      padding: ${padV} ${padH};
       box-shadow: 0 2px 12px rgba(0,0,0,.15);
       margin-bottom: 16px;
     }
@@ -230,7 +319,7 @@ function getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle = "mode
       display: inline-block;
       font-size: 10px;
       font-weight: 800;
-      border: 1px solid #333;
+      border: 1px solid ${theme.accentColor};
       padding: 1px 6px;
       border-radius: 3px;
       margin-bottom: 6px;
@@ -242,14 +331,15 @@ function getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle = "mode
       font-weight: 900;
       letter-spacing: 1px;
       text-transform: uppercase;
+      color: ${theme.accentColor};
       margin: 4px 0;
     }
     .divider {
       border: none;
-      border-top: 1px dashed #555;
-      margin: 6px 0;
+      border-top: ${dividerRule};
+      margin: ${theme.density === "compact" ? "3px 0" : "6px 0"};
     }
-    .meta { font-size: ${fontBase}; margin: 2px 0; }
+    .meta { font-size: ${theme.density === "compact" ? "10px" : fontBase}; margin: 2px 0; }
     .items-table {
       width: 100%;
       border-collapse: collapse;
@@ -259,13 +349,14 @@ function getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle = "mode
       font-size: ${fontBase};
       font-weight: 700;
       padding: 3px 4px;
-      border-bottom: 1px solid #333;
+      border-bottom: 1px solid ${theme.accentColor};
+      color: ${theme.accentColor};
       text-align: left;
     }
     .items-table th:nth-child(2) { text-align: center; }
     .items-table th:nth-child(3),
     .items-table th:nth-child(4) { text-align: right; }
-    .items-table td { font-size: ${fontBase}; vertical-align: top; }
+    .items-table td { font-size: ${fontBase}; vertical-align: top; padding: ${rowPad}; }
     .totals-table {
       width: 100%;
       border-collapse: collapse;
@@ -275,12 +366,11 @@ function getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle = "mode
     .grand-total td {
       font-size: ${isNarrow ? "13px" : "16px"};
       font-weight: 900;
-      border-top: 1px solid #333;
       padding-top: 4px;
     }
     .footer {
       text-align: center;
-      margin-top: 10px;
+      margin-top: ${theme.density === "compact" ? "5px" : "10px"};
       font-size: ${fontBase};
       color: #555;
     }
@@ -321,6 +411,7 @@ function getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle = "mode
         padding-top: 4px;
       }
     }
+    ${headerCss}
     ${styleSpecificCss}
   `;
 }
@@ -347,7 +438,10 @@ function buildCustomerReceiptCard(invoice, storeInfo = {}, options = {}, copyTit
     footerNote = "Thank you! Visit again.",
     showBillType = true,
     invoiceStyle = "modern_zudio",
+    invoiceThemeConfig = {},
   } = options;
+  const resolvedTheme = resolveReceiptTheme(invoiceStyle, invoiceThemeConfig || storeInfo?.invoiceThemeConfig);
+  const badgeLabel = copyTitle === "CUSTOMER COPY" ? resolvedTheme.headerTag || copyTitle : copyTitle;
 
   const isNarrow = paperWidth === "2inch" || paperWidth === "3inch";
   const rawToken = String(invoice?.invoiceNumber || invoice?.tokenNumber || "--");
@@ -448,7 +542,7 @@ function buildCustomerReceiptCard(invoice, storeInfo = {}, options = {}, copyTit
 
   return `
     <div class="receipt">
-      <div class="center"><span class="copy-badge">${copyTitle}${channelLabel ? ` • ${channelLabel}` : ""}</span></div>
+      <div class="center"><span class="copy-badge">${badgeLabel}${channelLabel ? ` • ${channelLabel}` : ""}</span></div>
       <div class="header">
         ${logoHtml}
         <div class="store-name">${businessName}</div>
@@ -615,7 +709,8 @@ function buildCookerReceiptCard(invoice, storeInfo = {}, options = {}) {
 }
 
 export function buildReceiptHtml(invoice, storeInfo = {}, options = {}, mode = "all") {
-  const { paperWidth = "2inch", invoiceStyle = "modern_zudio" } = options;
+  const { paperWidth = "2inch", invoiceStyle = "modern_zudio", invoiceThemeConfig = {} } = options;
+  const mergedThemeConfig = { ...(storeInfo?.invoiceThemeConfig || {}), ...(invoiceThemeConfig || {}) };
   const widthMap = { "2inch": "220px", "3inch": "302px", "A4": "595px", "A5": "420px" };
   const receiptWidth = widthMap[paperWidth] || "220px";
   const isNarrow = paperWidth === "2inch" || paperWidth === "3inch";
@@ -655,7 +750,7 @@ export function buildReceiptHtml(invoice, storeInfo = {}, options = {}, mode = "
   <meta charset="utf-8"/>
   <title>Bill #${tokenDisplay}</title>
   <style>
-    ${getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle)}
+    ${getReceiptStyles(receiptWidth, fontBase, isNarrow, invoiceStyle, mergedThemeConfig)}
   </style>
 </head>
 <body>

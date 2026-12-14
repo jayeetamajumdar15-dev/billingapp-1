@@ -91,6 +91,14 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "modern_zudio",
     },
+    invoiceThemeConfig: {
+      accentColor: { type: String, trim: true, default: "" },
+      headerStyle: { type: String, trim: true, default: "" },
+      fontStyle: { type: String, trim: true, default: "" },
+      dividerStyle: { type: String, trim: true, default: "" },
+      density: { type: String, trim: true, default: "" },
+      headerTag: { type: String, trim: true, default: "" },
+    },
     whatsappLinked: {
       type: Boolean,
       default: false,
