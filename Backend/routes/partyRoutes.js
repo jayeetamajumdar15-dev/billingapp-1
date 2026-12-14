@@ -773,7 +773,10 @@ router.get("/", async (req, res) => {
       ];
     }
 
-    const fetchLimit = search ? 150 : Math.min(500, Number(req.query.limit) || 200);
+    const requestedLimit = Number(req.query.limit);
+    const fetchLimit = search
+      ? Math.min(500, requestedLimit > 0 ? requestedLimit : 300)
+      : Math.min(10000, requestedLimit > 0 ? requestedLimit : 5000);
     const rawParties = await Party.find(filter)
       .sort({ isRegular: -1, visitCount: -1, totalSpent: -1 })
       .limit(fetchLimit)
