@@ -429,16 +429,21 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
     setWaLoading(true);
     setWaError("");
     try {
-      await api.whatsapp.disconnect();
+      const res = await api.whatsapp.disconnect();
+      if (res && res.success === false) {
+        showWaNotice("Error", res.message || "Could not unlink WhatsApp");
+        return;
+      }
       setWaStatus("disconnected");
       setWaQr(null);
       setWaPhone(null);
       setPairingCode(null);
+      setShowPairingInput(false);
       if (onProfileUpdated && user) {
         onProfileUpdated({ ...user, whatsappLinked: false, whatsappLinkedNumber: "" });
       }
-    } catch {
-      showWaNotice("Error", "Could not unlink WhatsApp");
+    } catch (err) {
+      showWaNotice("Error", err?.message || "Could not unlink WhatsApp");
     } finally {
       setWaLoading(false);
     }
@@ -1717,7 +1722,34 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                           disabled={waLoading}
                           className="bg-red-100 border border-red-300 px-3 py-1.5 rounded-xl"
                         >
-                          <Text className="text-red-700 text-xs font-bold">Unlink</Text>
+                          {waLoading ? (
+                            <ActivityIndicator size="small" color="#B91C1C" />
+                          ) : (
+                            <Text className="text-red-700 text-xs font-bold">Unlink</Text>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : waStatus === "reconnecting" ? (
+                    <View className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 mb-2">
+                      <View className="flex-row items-center justify-between">
+                        <View className="flex-row items-center flex-1 pr-2">
+                          <ActivityIndicator size="small" color="#D97706" style={{ marginRight: 10 }} />
+                          <View className="flex-1">
+                            <Text className="text-xs font-bold text-amber-900">
+                              Reconnecting WhatsApp Session...
+                            </Text>
+                            <Text className="text-[11px] text-amber-800 mt-0.5">
+                              Restoring your previous session. Tap Reset & Logout to link a fresh number instead.
+                            </Text>
+                          </View>
+                        </View>
+                        <TouchableOpacity
+                          onPress={handleDisconnectWa}
+                          disabled={waLoading}
+                          className="bg-red-100 border border-red-300 px-3 py-1.5 rounded-xl"
+                        >
+                          <Text className="text-red-700 text-xs font-bold">Logout</Text>
                         </TouchableOpacity>
                       </View>
                     </View>

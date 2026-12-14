@@ -90,17 +90,21 @@ router.post("/pairing-code", async (req, res) => {
 });
 
 router.post("/disconnect", async (req, res) => {
-  const userId = req.user?._id?.toString();
-  if (req.user?._id) {
-    req.user.whatsappLinked = false;
-    req.user.whatsappLinkedNumber = "";
-    await User.findByIdAndUpdate(req.user._id, {
-      whatsappLinked: false,
-      whatsappLinkedNumber: "",
-    }).catch(() => {});
+  try {
+    const userId = req.user?._id?.toString();
+    await disconnectWhatsApp(false, userId);
+    if (req.user?._id) {
+      req.user.whatsappLinked = false;
+      req.user.whatsappLinkedNumber = "";
+      await User.findByIdAndUpdate(req.user._id, {
+        whatsappLinked: false,
+        whatsappLinkedNumber: "",
+      }).catch(() => {});
+    }
+    return res.status(200).json({ success: true, status: "disconnected" });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to disconnect WhatsApp" });
   }
-  await disconnectWhatsApp(false, userId);
-  return res.status(200).json({ success: true, status: "disconnected" });
 });
 
 router.post("/test", async (req, res) => {

@@ -722,7 +722,7 @@ router.post("/", async (req, res) => {
       externalOrderId = "",
       cashAmount,
       upiAmount,
-      applyRegularDiscount = true,
+      applyRegularDiscount = false,
       additionalDiscountPercent = 0,
       customDiscountPercent = 0,
       customFreebieItem = "",
@@ -783,9 +783,9 @@ router.post("/", async (req, res) => {
       const vipThreshold = Number(req.user?.vipVisitThreshold) || 3;
       isRegularCustomer = Boolean(customer.isRegular || (isVipSchemeActive && (customer.visitCount || 0) >= vipThreshold));
       const userVipOffer = req.user?.vipOffer || {};
-      const vipOfferEnabled = isVipSchemeActive && userVipOffer.enabled !== false;
+      const vipOfferEnabled = isVipSchemeActive && userVipOffer.enabled === true;
 
-      if (!regularDiscountPercent && isRegularCustomer && applyRegularDiscount) {
+      if (!regularDiscountPercent && applyRegularDiscount === true && isRegularCustomer) {
         if (customer.customDiscountPercent > 0) {
           regularDiscountPercent = customer.customDiscountPercent;
         } else if (vipOfferEnabled && (userVipOffer.discountPercent || 0) > 0) {
@@ -793,7 +793,7 @@ router.post("/", async (req, res) => {
         }
       }
 
-      if (!freebieItem && isRegularCustomer && applyRegularDiscount) {
+      if (!freebieItem && applyRegularDiscount === true && isRegularCustomer) {
         if (customer.assignedFreebie && customer.assignedFreebie.trim()) {
           freebieItem = customer.assignedFreebie.trim();
         } else if (vipOfferEnabled && userVipOffer.freebieItem && userVipOffer.freebieItem.trim()) {
@@ -1227,10 +1227,10 @@ router.put("/:id", async (req, res) => {
     if (customer) {
       const isVipSchemeActive = req.user?.vipSchemeEnabled !== false;
       isRegularCustomer = customer.isRegular || (isVipSchemeActive && ((customer.visitCount || 0) >= (req.user?.vipVisitThreshold || 3)));
-      if (!regularDiscountPercent && isRegularCustomer) {
+      if (!regularDiscountPercent && req.body.applyRegularDiscount === true && isRegularCustomer) {
         regularDiscountPercent = customer.customDiscountPercent || 0;
       }
-      if (!freebieItem && isRegularCustomer) {
+      if (!freebieItem && req.body.applyRegularDiscount === true && isRegularCustomer) {
         freebieItem = customer.assignedFreebie || "";
       }
     }

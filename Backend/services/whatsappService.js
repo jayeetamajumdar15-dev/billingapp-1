@@ -147,7 +147,13 @@ async function clearSessionFilesAndDb(state) {
     }
   } catch {}
   try {
-    await WhatsAppSession.deleteMany({ userId: state.userId });
+    const escaped = String(state.userId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await WhatsAppSession.deleteMany({
+      $or: [
+        { userId: state.userId },
+        { key: { $regex: `^${escaped}:` } },
+      ],
+    });
   } catch {}
 }
 
@@ -829,6 +835,9 @@ export const disconnectWhatsApp = async (autoRestart = false, userId = null) => 
   state.generation += 1;
   state.pairingPending = false;
   state.wasEverConnected = false;
+  state.initPromise = null;
+  state.connectionStatus = "disconnected";
+  state.isInitializing = false;
   clearTimers(state);
   try {
     if (state.sock && isSocketAlive(state.sock)) {
