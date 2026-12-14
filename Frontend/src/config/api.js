@@ -409,7 +409,7 @@ export const api = {
     getStats: (params = "") => request(`/dashboard/stats${params ? `?${params}` : ""}`),
   },
   parties: {
-    getAll: (params = "") => request(`/parties${params ? `?${params}` : ""}`),
+    getAll: (params = "", options = {}) => request(`/parties${params ? `?${params}` : ""}`, options),
     getOne: (id) => request(`/parties/${id}`),
     create: (payload) =>
       request("/parties", {

@@ -344,7 +344,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, onOpenWhat
       })
       .catch((e) => console.warn("Failed to load items:", e.message));
 
-    api.parties.getAll("type=customer&limit=200")
+    api.parties.getAll("type=customer&limit=5000", { skipCache: true })
       .then((pRes) => {
         if (pRes && pRes.success) {
           setParties(pRes.parties || []);

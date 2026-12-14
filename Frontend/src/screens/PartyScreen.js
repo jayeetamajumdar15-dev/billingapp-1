@@ -109,11 +109,11 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
       }
     }
     if (!hasCached) setLoading(true);
-    let query = search ? `search=${encodeURIComponent(search)}` : "";
+    let query = search ? `search=${encodeURIComponent(search)}&limit=500` : "limit=5000";
     if (filterType === "customer" || filterType === "supplier") {
-      query += `${query ? "&" : ""}type=${filterType}`;
+      query += `&type=${filterType}`;
     }
-    const res = await api.parties.getAll(query);
+    const res = await api.parties.getAll(query, { skipCache: true });
     setLoading(false);
     if (res && res.success && res.parties) {
       setParties(res.parties);
@@ -281,7 +281,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
           setVipQualifyingCount(res.qualifyingCount);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   const handleSaveUniversalVipOffer = async () => {
@@ -565,6 +565,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
         }
       />
 
+      {/* Search, Filter & PDF Toolbar */}
       <View style={{ backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#E2E8F0" }}>
         <ResponsiveContainer maxWidth={1200} style={{ paddingHorizontal: pageGutter, paddingVertical: 10, gap: 9 }}>
           <View style={{ flexDirection: isWide ? "row" : "column", gap: 8, alignItems: isWide ? "center" : "stretch" }}>
@@ -576,7 +577,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
               <TextInput
                 className="flex-1 ml-2 text-xs font-medium text-slate-900"
                 placeholder="Search by customer name or phone..."
-                placeholderTextColor="#64748B"
+                placeholderTextColor="#94A3B8"
                 value={search}
                 onChangeText={setSearch}
                 onSubmitEditing={loadParties}
@@ -650,9 +651,8 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 <TouchableOpacity
                   key={t.key}
                   onPress={() => setFilterType(t.key)}
-                  className={`px-3.5 py-1.5 rounded-full mr-2 border ${
-                    active ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"
-                  }`}
+                  className={`px-3.5 py-1.5 rounded-full mr-2 border ${active ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"
+                    }`}
                 >
                   <Text className={`text-xs font-bold ${active ? "text-white" : "text-slate-600"}`}>
                     {t.label}
@@ -738,8 +738,9 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
               </TouchableOpacity>
             </View>
           }
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             if (!item) return null;
+            const serialNo = index + 1;
             const visits = Math.max(0, Number(item.visitCount ?? 0) || 0);
             const spent = Number(item.totalSpent ?? 0) || 0;
             const balance = Number(item.balance ?? 0) || 0;
@@ -771,6 +772,9 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                       </View>
                       <View className="flex-1">
                         <View className="flex-row items-center flex-wrap gap-1.5">
+                          <View className="bg-slate-100 px-1.5 py-0.5 rounded-md border border-slate-200">
+                            <Text className="text-[10px] font-black text-slate-700">#{serialNo}</Text>
+                          </View>
                           <Text className="text-sm font-black text-slate-900" numberOfLines={1}>
                             {item.name || "Customer"}
                           </Text>
@@ -819,6 +823,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                     </View>
                   </View>
 
+                  {/* 3-Column Metrics Strip */}
                   <View className="flex-row bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 gap-2">
                     <View className="flex-1">
                       <Text className="text-[9.5px] font-bold text-slate-400 uppercase">Visits</Text>
@@ -867,6 +872,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
         />
       )}
 
+      {/* Perks Modal */}
       <Modal
         visible={perksModalVisible}
         animationType={isWide ? "fade" : "slide"}
@@ -933,7 +939,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 </View>
                 <View className="mb-3.5">
                   <Text className="text-xs font-bold text-slate-700 mb-1.5">Custom Discount (%)</Text>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="0"
                     keyboardType="numeric"
@@ -943,7 +949,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 </View>
                 <View className="mb-5">
                   <Text className="text-xs font-bold text-slate-700 mb-1.5">Complimentary Freebie Gift</Text>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="e.g. Complimentary Beverage, Free Dessert"
                     value={formFreebie}
@@ -968,6 +974,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Edit / Add Party Modal */}
       <Modal
         visible={editModalVisible}
         animationType={isWide ? "fade" : "slide"}
@@ -1025,7 +1032,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
               >
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Party Name *</Text>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="Customer or supplier name"
                     value={partyFormName}
@@ -1035,7 +1042,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Phone / WhatsApp Number *</Text>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="10-digit mobile number"
                     keyboardType="phone-pad"
@@ -1052,9 +1059,8 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                       <TouchableOpacity
                         key={t}
                         onPress={() => setPartyFormType(t)}
-                        className={`flex-1 py-2.5 rounded-xl border items-center ${
-                          partyFormType === t ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"
-                        }`}
+                        className={`flex-1 py-2.5 rounded-xl border items-center ${partyFormType === t ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"
+                          }`}
                       >
                         <Text className={`text-xs font-bold capitalize ${partyFormType === t ? "text-white" : "text-slate-700"}`}>
                           {t}
@@ -1067,7 +1073,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 <View className="flex-row gap-3 mb-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Udhar Balance (Rs)</Text>
-                    <TextInput placeholderTextColor="#64748B"
+                    <TextInput
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1077,7 +1083,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Visit Count</Text>
-                    <TextInput placeholderTextColor="#64748B"
+                    <TextInput
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1103,7 +1109,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 <View className="flex-row gap-3 mb-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">VIP Discount (%)</Text>
-                    <TextInput placeholderTextColor="#64748B"
+                    <TextInput
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1113,7 +1119,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Freebie Gift</Text>
-                    <TextInput placeholderTextColor="#64748B"
+                    <TextInput
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="e.g. Cold Drink"
                       value={partyFormFreebie}
@@ -1124,7 +1130,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Billing Address (Optional)</Text>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="Street, city, pincode"
                     value={partyFormAddress}
@@ -1134,7 +1140,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-5">
                   <Text className="text-xs font-bold text-slate-700 mb-1">GSTIN (Optional)</Text>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="e.g. 19AAACB1234F1Z5"
                     autoCapitalize="characters"
@@ -1162,6 +1168,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Maintain All VIP Offers Modal */}
       <Modal
         visible={vipOfferModalVisible}
         animationType={isWide ? "fade" : "slide"}
@@ -1236,9 +1243,8 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                       <TouchableOpacity
                         key={num}
                         onPress={() => setVipOfferThreshold(num)}
-                        className={`flex-1 py-2 rounded-xl items-center border ${
-                          vipOfferThreshold === num ? "bg-amber-500 border-amber-600" : "bg-slate-50 border-slate-200"
-                        }`}
+                        className={`flex-1 py-2 rounded-xl items-center border ${vipOfferThreshold === num ? "bg-amber-500 border-amber-600" : "bg-slate-50 border-slate-200"
+                          }`}
                       >
                         <Text className={`text-xs font-black ${vipOfferThreshold === num ? "text-white" : "text-slate-700"}`}>
                           {num}+ Visits
@@ -1246,7 +1252,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                       </TouchableOpacity>
                     ))}
                   </View>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 font-bold"
                     placeholder="Or enter custom visits (e.g. 2)"
                     keyboardType="numeric"
@@ -1271,7 +1277,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 <View className="flex-row gap-3 mb-3.5">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">All-VIP Discount (%)</Text>
-                    <TextInput placeholderTextColor="#64748B"
+                    <TextInput
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-bold"
                       placeholder="e.g. 10"
                       keyboardType="numeric"
@@ -1281,7 +1287,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Min Bill (Rs.)</Text>
-                    <TextInput placeholderTextColor="#64748B"
+                    <TextInput
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1293,7 +1299,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-3.5">
                   <Text className="text-xs font-bold text-slate-700 mb-1">All-VIP Complimentary Freebie</Text>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="e.g. Complimentary Dessert, Welcome Drink"
                     value={vipOfferFreebie}
@@ -1303,7 +1309,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-5">
                   <Text className="text-xs font-bold text-slate-700 mb-1">VIP Offer Message (WhatsApp)</Text>
-                  <TextInput placeholderTextColor="#64748B"
+                  <TextInput
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
                     multiline
                     numberOfLines={2}
