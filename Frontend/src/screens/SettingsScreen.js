@@ -283,7 +283,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
   };
   useEffect(() => {
     let interval = null;
-    if (waStatus === "scan_qr" || waLoading || pairingCode || showPairingInput) {
+    if (waStatus === "scan_qr" || waStatus === "reconnecting" || waLoading || pairingCode || showPairingInput) {
       interval = setInterval(() => {
         fetchWaStatus();
       }, 3000);
@@ -304,7 +304,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
         setWaPhone(res.phoneNumber || null);
         if (res.lastError && !res.qrCode && res.status !== "connected") {
           setWaError(res.lastError);
-        } else if (!res.qrCode && res.status !== "connected") {
+        } else if (!res.qrCode && res.status !== "connected" && res.status !== "reconnecting") {
           setWaStatus("scan_qr");
         }
       } else {

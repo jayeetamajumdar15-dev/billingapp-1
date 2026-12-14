@@ -8,6 +8,7 @@ import {
   disconnectWhatsApp,
   sendWhatsAppMessage,
   requestPairingCodeForNumber,
+  hasPersistedSessionForUser,
 } from "../services/whatsappService.js";
 
 const router = express.Router();
@@ -18,19 +19,21 @@ router.get("/status", async (req, res) => {
   const userId = req.user?._id?.toString();
   const user = req.user;
   const waStatus = getWhatsAppStatus(userId);
+  let effectiveStatus = waStatus.status;
+  let effectiveInit = waStatus.isInitializing;
 
-  if (
-    waStatus.status === "disconnected" &&
-    !waStatus.isInitializing &&
-    userId &&
-    (user?.whatsappLinked || waStatus.sessionPersisted)
-  ) {
-    initWhatsApp(false, userId).catch(() => {});
+  if (effectiveStatus === "disconnected" && !effectiveInit && userId) {
+    const persisted = waStatus.sessionPersisted || (await hasPersistedSessionForUser(userId));
+    if (user?.whatsappLinked || persisted) {
+      effectiveStatus = "reconnecting";
+      effectiveInit = true;
+      initWhatsApp(false, userId).catch(() => {});
+    }
   }
 
   let userPhone = waStatus.phoneNumber || user?.whatsappLinkedNumber || null;
 
-  if (waStatus.status === "connected" && user?._id) {
+  if (effectiveStatus === "connected" && user?._id) {
     if (!user.whatsappLinked || (waStatus.phoneNumber && user.whatsappLinkedNumber !== waStatus.phoneNumber)) {
       await User.findByIdAndUpdate(user._id, {
         whatsappLinked: true,
@@ -41,12 +44,12 @@ router.get("/status", async (req, res) => {
 
   return res.status(200).json({
     success: true,
-    status: waStatus.status,
+    status: effectiveStatus,
     qrCode: waStatus.qrCode,
     phoneNumber: userPhone,
-    isInitializing: waStatus.isInitializing,
+    isInitializing: effectiveInit,
     lastError: waStatus.lastError,
-    isLinkedForUser: waStatus.status === "connected",
+    isLinkedForUser: effectiveStatus === "connected",
   });
 });
 

@@ -230,7 +230,7 @@ export default function App() {
           return;
         }
 
-        if (status === "reconnecting") {
+        if (status === "reconnecting" || (status === "disconnected" && res.isInitializing)) {
           lastWaStatusRef.current = "reconnecting";
           return;
         }
