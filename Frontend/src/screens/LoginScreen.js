@@ -401,7 +401,7 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
                 <TextInput
                   className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
                   placeholder="user@business.com or 9876543210"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#64748B"
                   value={identifier}
                   onChangeText={(text) => {
                     setIdentifier(text);
@@ -426,7 +426,7 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
                   <TextInput
                     className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
                     placeholder="Enter your password"
-                    placeholderTextColor="#94A3B8"
+                    placeholderTextColor="#64748B"
                     value={password}
                     onChangeText={(text) => {
                       setPassword(text);
@@ -458,7 +458,7 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
                       <TextInput
                         className="flex-1 py-2.5 ml-2.5 text-sm text-slate-900"
                         placeholder="your@email.com"
-                        placeholderTextColor="#94A3B8"
+                        placeholderTextColor="#64748B"
                         value={otpEmail}
                         onChangeText={setOtpEmail}
                         keyboardType="email-address"
@@ -478,7 +478,7 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
                 <TextInput
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-base text-slate-900 tracking-widest text-center font-extrabold"
                   placeholder="000000"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#64748B"
                   value={otpCode}
                   onChangeText={(text) => {
                     setOtpCode(text);
@@ -561,7 +561,7 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
             <TextInput
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 mb-3"
               placeholder="10-digit mobile or store@email.com"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#64748B"
               value={forgotId}
               onChangeText={(text) => {
                 setForgotId(text);
@@ -577,7 +577,7 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
                 <TextInput
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-center font-bold tracking-widest text-slate-900 mb-3"
                   placeholder="Enter 6-digit OTP"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#64748B"
                   value={forgotOtp}
                   onChangeText={(text) => {
                     setForgotOtp(text);
@@ -591,7 +591,7 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
                 <TextInput
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 mb-3"
                   placeholder="Enter new password"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#64748B"
                   value={forgotNewPassword}
                   onChangeText={setForgotNewPassword}
                   secureTextEntry
@@ -601,7 +601,7 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
                 <TextInput
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 mb-4"
                   placeholder="Re-enter new password"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#64748B"
                   value={forgotConfirmPassword}
                   onChangeText={setForgotConfirmPassword}
                   secureTextEntry

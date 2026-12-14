@@ -492,7 +492,7 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
                   style={{ minHeight: 96 }}
                   className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-900 mb-3"
                   placeholder="Write your announcement, weekend deal, or festive wish..."
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#64748B"
                   value={customBroadcastMsg}
                   onChangeText={(txt) => {
                     setCustomBroadcastMsg(txt);

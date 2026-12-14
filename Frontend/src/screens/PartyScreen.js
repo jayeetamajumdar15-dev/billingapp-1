@@ -576,7 +576,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
               <TextInput
                 className="flex-1 ml-2 text-xs font-medium text-slate-900"
                 placeholder="Search by customer name or phone..."
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor="#64748B"
                 value={search}
                 onChangeText={setSearch}
                 onSubmitEditing={loadParties}
@@ -933,7 +933,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 </View>
                 <View className="mb-3.5">
                   <Text className="text-xs font-bold text-slate-700 mb-1.5">Custom Discount (%)</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="0"
                     keyboardType="numeric"
@@ -943,7 +943,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 </View>
                 <View className="mb-5">
                   <Text className="text-xs font-bold text-slate-700 mb-1.5">Complimentary Freebie Gift</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="e.g. Complimentary Beverage, Free Dessert"
                     value={formFreebie}
@@ -1025,7 +1025,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
               >
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Party Name *</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="Customer or supplier name"
                     value={partyFormName}
@@ -1035,7 +1035,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Phone / WhatsApp Number *</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="10-digit mobile number"
                     keyboardType="phone-pad"
@@ -1067,7 +1067,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 <View className="flex-row gap-3 mb-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Udhar Balance (Rs)</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1077,7 +1077,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Visit Count</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1103,7 +1103,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 <View className="flex-row gap-3 mb-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">VIP Discount (%)</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1113,7 +1113,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Freebie Gift</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="e.g. Cold Drink"
                       value={partyFormFreebie}
@@ -1124,7 +1124,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Billing Address (Optional)</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="Street, city, pincode"
                     value={partyFormAddress}
@@ -1134,7 +1134,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-5">
                   <Text className="text-xs font-bold text-slate-700 mb-1">GSTIN (Optional)</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="e.g. 19AAACB1234F1Z5"
                     autoCapitalize="characters"
@@ -1246,7 +1246,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                       </TouchableOpacity>
                     ))}
                   </View>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 font-bold"
                     placeholder="Or enter custom visits (e.g. 2)"
                     keyboardType="numeric"
@@ -1271,7 +1271,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                 <View className="flex-row gap-3 mb-3.5">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">All-VIP Discount (%)</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-bold"
                       placeholder="e.g. 10"
                       keyboardType="numeric"
@@ -1281,7 +1281,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Min Bill (Rs.)</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1293,7 +1293,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-3.5">
                   <Text className="text-xs font-bold text-slate-700 mb-1">All-VIP Complimentary Freebie</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
                     placeholder="e.g. Complimentary Dessert, Welcome Drink"
                     value={vipOfferFreebie}
@@ -1303,7 +1303,7 @@ export default function PartyScreen({ user, isActive = true, onProfileUpdated, o
 
                 <View className="mb-5">
                   <Text className="text-xs font-bold text-slate-700 mb-1">VIP Offer Message (WhatsApp)</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
                     multiline
                     numberOfLines={2}

@@ -802,7 +802,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
               placeholder={`Search ${activeTab === "raw" ? "raw materials..." : activeTab === "transfers" ? "transfers..." : activeTab === "po" ? "purchase orders..." : "dishes & menu..."}`}
               value={search}
               onChangeText={setSearch}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#64748B"
             />
             {search ? (
               <TouchableOpacity onPress={() => setSearch("")}>
@@ -1346,7 +1346,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Item / Ingredient Name</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold"
                     placeholder="e.g. Paneer Butter Masala, Dairy Milk, Cooking Oil"
                     value={formName}
@@ -1357,7 +1357,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 <View className="flex-row gap-2 mb-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Shop Selling Price (Rs)</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1367,7 +1367,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-blue-700 mb-1">Exhibition Price (Rs)</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-blue-50/70 border border-blue-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold"
                       placeholder="Optional"
                       keyboardType="numeric"
@@ -1380,7 +1380,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 <View className="flex-row gap-2 mb-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Cost Price (Rs)</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1390,7 +1390,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">GST Tax (%)</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1403,7 +1403,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 <View className="flex-row gap-2 mb-3">
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Current Stock</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold"
                       placeholder="0"
                       keyboardType="numeric"
@@ -1413,7 +1413,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                   </View>
                   <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Low Stock Alert Level</Text>
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
                       placeholder="5"
                       keyboardType="numeric"
@@ -1515,7 +1515,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                       <Text className="text-[10px] text-slate-500">Stage: {ing.stage || "COOKING"}</Text>
                     </View>
 
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-900 font-bold w-16 text-center"
                       keyboardType="numeric"
                       value={String(ing.quantity || 100)}
@@ -1569,11 +1569,11 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
               <View className="flex-row gap-2 mb-3">
                 <View className="flex-1">
                   <Text className="text-xs font-bold text-slate-700 mb-1">From (Source)</Text>
-                  <TextInput className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" value={transferSource} onChangeText={setTransferSource} />
+                  <TextInput placeholderTextColor="#64748B" className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" value={transferSource} onChangeText={setTransferSource} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-xs font-bold text-slate-700 mb-1">To (Destination)</Text>
-                  <TextInput className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" value={transferDest} onChangeText={setTransferDest} />
+                  <TextInput placeholderTextColor="#64748B" className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" value={transferDest} onChangeText={setTransferDest} />
                 </View>
               </View>
 
@@ -1582,7 +1582,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 <View key={idx} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 mb-2">
                   <Text className="text-xs font-black text-slate-900 mb-1">{it.name}</Text>
                   <View className="flex-row gap-2">
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs"
                       placeholder="Quantity"
                       keyboardType="numeric"
@@ -1593,7 +1593,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                       }}
                     />
                     {transferType === "DAMAGED_RETURN" && (
-                      <TextInput
+                      <TextInput placeholderTextColor="#64748B"
                         className="flex-2 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs"
                         placeholder="Damage reason (e.g. Expired, Leak)"
                         value={it.reason || ""}
@@ -1608,7 +1608,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
 
               <View className="mt-3">
                 <Text className="text-xs font-bold text-slate-700 mb-1">Transfer Notes (Optional)</Text>
-                <TextInput className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" placeholder="Urgent weekend restock notes..." value={transferNotes} onChangeText={setTransferNotes} />
+                <TextInput placeholderTextColor="#64748B" className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" placeholder="Urgent weekend restock notes..." value={transferNotes} onChangeText={setTransferNotes} />
               </View>
             </ScrollView>
 
@@ -1633,11 +1633,11 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
               <View className="flex-row gap-2 mb-3">
                 <View className="flex-1">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Supplier / Kitchen Name</Text>
-                  <TextInput className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" placeholder="e.g. Metro Cash & Carry, Central Hub" value={poSupplierName} onChangeText={setPoSupplierName} />
+                  <TextInput placeholderTextColor="#64748B" className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" placeholder="e.g. Metro Cash & Carry, Central Hub" value={poSupplierName} onChangeText={setPoSupplierName} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-xs font-bold text-slate-700 mb-1">Phone Number</Text>
-                  <TextInput className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" placeholder="e.g. 9876543210" keyboardType="phone-pad" value={poSupplierPhone} onChangeText={setPoSupplierPhone} />
+                  <TextInput placeholderTextColor="#64748B" className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs" placeholder="e.g. 9876543210" keyboardType="phone-pad" value={poSupplierPhone} onChangeText={setPoSupplierPhone} />
                 </View>
               </View>
 
@@ -1646,7 +1646,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 <View key={idx} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 mb-2">
                   <Text className="text-xs font-black text-slate-900 mb-1">{it.name}</Text>
                   <View className="flex-row gap-2">
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs"
                       placeholder="Qty"
                       keyboardType="numeric"
@@ -1656,7 +1656,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                         setPoItems((prev) => prev.map((item, i) => (i === idx ? { ...item, quantity: num } : item)));
                       }}
                     />
-                    <TextInput
+                    <TextInput placeholderTextColor="#64748B"
                       className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs"
                       placeholder="Rate / Unit"
                       keyboardType="numeric"

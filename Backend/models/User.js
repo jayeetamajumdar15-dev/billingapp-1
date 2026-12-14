@@ -98,6 +98,8 @@ const userSchema = new mongoose.Schema(
       dividerStyle: { type: String, trim: true, default: "" },
       density: { type: String, trim: true, default: "" },
       headerTag: { type: String, trim: true, default: "" },
+      sectionOrder: { type: [String], default: ["header", "billInfo", "items", "totals", "upiQr", "footer"] },
+      hiddenSections: { type: [String], default: [] },
     },
     whatsappLinked: {
       type: Boolean,

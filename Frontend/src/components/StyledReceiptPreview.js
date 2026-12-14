@@ -119,231 +119,248 @@ export default function StyledReceiptPreview({
             alignSelf: "center",
           }}
         >
-          <View style={headerContainerStyle}>
-            <View
-              style={{
-                borderWidth: 1,
-                borderColor: isBanner ? "rgba(255,255,255,0.45)" : theme.accentColor,
-                backgroundColor: isBanner ? "rgba(255,255,255,0.14)" : isTinted ? "#FFFFFF" : "transparent",
-                paddingHorizontal: 8,
-                paddingVertical: 2,
-                borderRadius: 4,
-                marginBottom: 6,
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily,
-                  fontSize: 9,
-                  fontWeight: "800",
-                  color: isBanner ? "#FFFFFF" : theme.accentColor,
-                  textTransform: "uppercase",
-                  letterSpacing: 1,
-                }}
-              >
-                {theme.headerTag || "CUSTOMER COPY"}
-              </Text>
-            </View>
+          {(() => {
+            const hidden = new Set(theme.hiddenSections || []);
+            const blocks = {
+              header: (
+                <View key="header">
+                  <View style={headerContainerStyle}>
+                    <View
+                      style={{
+                        borderWidth: 1,
+                        borderColor: isBanner ? "rgba(255,255,255,0.45)" : theme.accentColor,
+                        backgroundColor: isBanner ? "rgba(255,255,255,0.14)" : isTinted ? "#FFFFFF" : "transparent",
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderRadius: 4,
+                        marginBottom: 6,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily,
+                          fontSize: 9,
+                          fontWeight: "800",
+                          color: isBanner ? "#FFFFFF" : theme.accentColor,
+                          textTransform: "uppercase",
+                          letterSpacing: 1,
+                        }}
+                      >
+                        {theme.headerTag || "CUSTOMER COPY"}
+                      </Text>
+                    </View>
 
-            {showLogo && logo ? (
-              <Image
-                source={{ uri: logo }}
-                style={{ width: isCompact ? 40 : 50, height: isCompact ? 40 : 50, borderRadius: 8, marginBottom: 4 }}
-              />
-            ) : null}
+                    {showLogo && logo ? (
+                      <Image
+                        source={{ uri: logo }}
+                        style={{ width: isCompact ? 40 : 50, height: isCompact ? 40 : 50, borderRadius: 8, marginBottom: 4 }}
+                      />
+                    ) : null}
 
-            <Text
-              style={{
-                fontFamily,
-                fontSize: isCompact ? 13 : 15,
-                fontWeight: "900",
-                letterSpacing: 0.6,
-                textTransform: "uppercase",
-                color: titleColor,
-                textAlign: "center",
-              }}
-            >
-              {businessName}
-            </Text>
+                    <Text
+                      style={{
+                        fontFamily,
+                        fontSize: isCompact ? 13 : 15,
+                        fontWeight: "900",
+                        letterSpacing: 0.6,
+                        textTransform: "uppercase",
+                        color: titleColor,
+                        textAlign: "center",
+                      }}
+                    >
+                      {businessName}
+                    </Text>
 
-            {address ? (
-              <Text style={{ fontFamily, fontSize: textBase - 0.5, color: subColor, marginTop: 2, textAlign: "center" }}>
-                {address}
-              </Text>
-            ) : null}
-            {phone ? (
-              <Text style={{ fontFamily, fontSize: textBase - 0.5, color: subColor, textAlign: "center" }}>
-                Phone: {phone}
-              </Text>
-            ) : null}
-            {showEmail && email ? (
-              <Text style={{ fontFamily, fontSize: textBase - 1, color: subColor, textAlign: "center" }}>
-                @: {email}
-              </Text>
-            ) : null}
-            {showGstin && (gstin || isGst) ? (
-              <Text style={{ fontFamily, fontSize: textBase - 0.5, fontWeight: "700", color: titleColor, textAlign: "center" }}>
-                GSTIN: {gstin || "19AAACB1234F1Z5"}
-              </Text>
-            ) : null}
-            {fssai ? (
-              <Text style={{ fontFamily, fontSize: textBase - 1, color: subColor, textAlign: "center" }}>
-                FSSAI: {fssai}
-              </Text>
-            ) : null}
-            {showGoogleMapLocation && mapUrl ? (
-              <Text
-                style={{
-                  fontFamily,
-                  fontSize: textBase - 1,
-                  color: isBanner ? "#93C5FD" : "#2563EB",
-                  fontWeight: "700",
-                  textAlign: "center",
-                  marginTop: 2,
-                }}
-              >
-                Locate Us on Google Maps
-              </Text>
-            ) : null}
-          </View>
+                    {address ? (
+                      <Text style={{ fontFamily, fontSize: textBase - 0.5, color: subColor, marginTop: 2, textAlign: "center" }}>
+                        {address}
+                      </Text>
+                    ) : null}
+                    {phone ? (
+                      <Text style={{ fontFamily, fontSize: textBase - 0.5, color: subColor, textAlign: "center" }}>
+                        Phone: {phone}
+                      </Text>
+                    ) : null}
+                    {showEmail && email ? (
+                      <Text style={{ fontFamily, fontSize: textBase - 1, color: subColor, textAlign: "center" }}>
+                        @: {email}
+                      </Text>
+                    ) : null}
+                    {showGstin && (gstin || isGst) ? (
+                      <Text style={{ fontFamily, fontSize: textBase - 0.5, fontWeight: "700", color: titleColor, textAlign: "center" }}>
+                        GSTIN: {gstin || "19AAACB1234F1Z5"}
+                      </Text>
+                    ) : null}
+                    {fssai ? (
+                      <Text style={{ fontFamily, fontSize: textBase - 1, color: subColor, textAlign: "center" }}>
+                        FSSAI: {fssai}
+                      </Text>
+                    ) : null}
+                    {showGoogleMapLocation && mapUrl ? (
+                      <Text
+                        style={{
+                          fontFamily,
+                          fontSize: textBase - 1,
+                          color: isBanner ? "#93C5FD" : "#2563EB",
+                          fontWeight: "700",
+                          textAlign: "center",
+                          marginTop: 2,
+                        }}
+                      >
+                        Locate Us on Google Maps
+                      </Text>
+                    ) : null}
+                  </View>
+                  <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
+                </View>
+              ),
+              billInfo: (
+                <View key="billInfo">
+                  {showTokenNumber ? (
+                    <Text style={{ fontFamily, fontSize: textBase + 0.5, fontWeight: "800", color: theme.accentColor }}>
+                      Bill No: #21
+                    </Text>
+                  ) : null}
+                  <Text style={{ fontFamily, fontSize: textBase, color: "#1E293B", marginTop: 1 }}>
+                    Created On: 14/12/26 09:30 AM
+                  </Text>
+                  {showBillType ? (
+                    <Text style={{ fontFamily, fontSize: textBase, color: "#1E293B", marginTop: 1 }}>
+                      Bill To: Cash Sale
+                    </Text>
+                  ) : null}
+                  {showCustomerPhone ? (
+                    <Text style={{ fontFamily, fontSize: textBase, color: "#1E293B", marginTop: 1 }}>
+                      Customer: Aarav | 9876543210
+                    </Text>
+                  ) : null}
+                  <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
+                </View>
+              ),
+              items: (
+                <View key="items">
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      borderBottomWidth: 1,
+                      borderColor: theme.accentColor,
+                      backgroundColor: isGst ? "#E2E8F0" : "transparent",
+                      paddingVertical: isGst ? 4 : 2,
+                      paddingHorizontal: isGst ? 4 : 0,
+                      marginBottom: 4,
+                    }}
+                  >
+                    <Text style={{ fontFamily, fontSize: textBase, fontWeight: "800", flex: 3, color: theme.accentColor }}>
+                      {isGst ? "Item (HSN)" : "Item Name"}
+                    </Text>
+                    <Text style={{ fontFamily, fontSize: textBase, fontWeight: "800", width: 28, textAlign: "center", color: theme.accentColor }}>
+                      Qty
+                    </Text>
+                    <Text style={{ fontFamily, fontSize: textBase, fontWeight: "800", width: 38, textAlign: "right", color: theme.accentColor }}>
+                      Rate
+                    </Text>
+                    <Text style={{ fontFamily, fontSize: textBase, fontWeight: "800", width: 42, textAlign: "right", color: theme.accentColor }}>
+                      Total
+                    </Text>
+                  </View>
 
-          <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
+                  {[
+                    { name: isGst ? "Cappuccino (2101)" : "Cappuccino (Hot)", qty: "1", rate: "159", total: "159" },
+                    { name: isGst ? "Veg Club Sandwich (2106)" : "Veg Club Sandwich", qty: "1", rate: "180", total: "180" },
+                  ].map((row) => (
+                    <View
+                      key={row.name}
+                      style={{
+                        flexDirection: "row",
+                        paddingVertical: isCompact ? 1.5 : isSpacious ? 4 : 2.5,
+                        borderBottomWidth: isGst ? 1 : 0,
+                        borderBottomColor: "#E2E8F0",
+                      }}
+                    >
+                      <Text style={{ fontFamily, fontSize: textBase, flex: 3, color: "#0F172A" }}>{row.name}</Text>
+                      <Text style={{ fontFamily, fontSize: textBase, width: 28, textAlign: "center", color: "#0F172A" }}>{row.qty}</Text>
+                      <Text style={{ fontFamily, fontSize: textBase, width: 38, textAlign: "right", color: "#0F172A" }}>{row.rate}</Text>
+                      <Text style={{ fontFamily, fontSize: textBase, width: 42, textAlign: "right", fontWeight: "700", color: "#0F172A" }}>
+                        {row.total}
+                      </Text>
+                    </View>
+                  ))}
+                  <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
+                </View>
+              ),
+              totals: (
+                <View key="totals">
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      paddingVertical: isBanner || isTinted ? 5 : 4,
+                      paddingHorizontal: isBanner || isTinted ? 6 : 0,
+                      borderRadius: isBanner ? 6 : 0,
+                      backgroundColor: isBanner ? theme.accentColor : isTinted ? "#F1F5F9" : "transparent",
+                      borderTopWidth: isBanner ? 0 : 1.5,
+                      borderBottomWidth: isBanner ? 0 : 1.5,
+                      borderColor: theme.accentColor,
+                    }}
+                  >
+                    <Text style={{ fontFamily, fontSize: textBase + 1, fontWeight: "900", color: isBanner ? "#FFFFFF" : theme.accentColor }}>
+                      GRAND TOTAL
+                    </Text>
+                    <Text style={{ fontFamily, fontSize: textBase + 1, fontWeight: "900", color: isBanner ? "#FFFFFF" : theme.accentColor }}>
+                      Rs. 339.00
+                    </Text>
+                  </View>
 
-          {showTokenNumber ? (
-            <Text style={{ fontFamily, fontSize: textBase + 0.5, fontWeight: "800", color: theme.accentColor }}>
-              Bill No: #21
-            </Text>
-          ) : null}
-          <Text style={{ fontFamily, fontSize: textBase, color: "#1E293B", marginTop: 1 }}>
-            Created On: 14/12/26 09:30 AM
-          </Text>
-          {showBillType ? (
-            <Text style={{ fontFamily, fontSize: textBase, color: "#1E293B", marginTop: 1 }}>
-              Bill To: Cash Sale
-            </Text>
-          ) : null}
-          {showCustomerPhone ? (
-            <Text style={{ fontFamily, fontSize: textBase, color: "#1E293B", marginTop: 1 }}>
-              Customer: Aarav | 9876543210
-            </Text>
-          ) : null}
-
-          <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
-
-          <View
-            style={{
-              flexDirection: "row",
-              borderBottomWidth: 1,
-              borderColor: theme.accentColor,
-              backgroundColor: isGst ? "#E2E8F0" : "transparent",
-              paddingVertical: isGst ? 4 : 2,
-              paddingHorizontal: isGst ? 4 : 0,
-              marginBottom: 4,
-            }}
-          >
-            <Text style={{ fontFamily, fontSize: textBase, fontWeight: "800", flex: 3, color: theme.accentColor }}>
-              {isGst ? "Item (HSN)" : "Item Name"}
-            </Text>
-            <Text style={{ fontFamily, fontSize: textBase, fontWeight: "800", width: 28, textAlign: "center", color: theme.accentColor }}>
-              Qty
-            </Text>
-            <Text style={{ fontFamily, fontSize: textBase, fontWeight: "800", width: 38, textAlign: "right", color: theme.accentColor }}>
-              Rate
-            </Text>
-            <Text style={{ fontFamily, fontSize: textBase, fontWeight: "800", width: 42, textAlign: "right", color: theme.accentColor }}>
-              Total
-            </Text>
-          </View>
-
-          {[
-            { name: isGst ? "Cappuccino (2101)" : "Cappuccino (Hot)", qty: "1", rate: "159", total: "159" },
-            { name: isGst ? "Veg Club Sandwich (2106)" : "Veg Club Sandwich", qty: "1", rate: "180", total: "180" },
-          ].map((row) => (
-            <View
-              key={row.name}
-              style={{
-                flexDirection: "row",
-                paddingVertical: isCompact ? 1.5 : isSpacious ? 4 : 2.5,
-                borderBottomWidth: isGst ? 1 : 0,
-                borderBottomColor: "#E2E8F0",
-              }}
-            >
-              <Text style={{ fontFamily, fontSize: textBase, flex: 3, color: "#0F172A" }}>{row.name}</Text>
-              <Text style={{ fontFamily, fontSize: textBase, width: 28, textAlign: "center", color: "#0F172A" }}>{row.qty}</Text>
-              <Text style={{ fontFamily, fontSize: textBase, width: 38, textAlign: "right", color: "#0F172A" }}>{row.rate}</Text>
-              <Text style={{ fontFamily, fontSize: textBase, width: 42, textAlign: "right", fontWeight: "700", color: "#0F172A" }}>
-                {row.total}
-              </Text>
-            </View>
-          ))}
-
-          <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
-
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              paddingVertical: isBanner || isTinted ? 5 : 4,
-              paddingHorizontal: isBanner || isTinted ? 6 : 0,
-              borderRadius: isBanner ? 6 : 0,
-              backgroundColor: isBanner ? theme.accentColor : isTinted ? "#F1F5F9" : "transparent",
-              borderTopWidth: isBanner ? 0 : 1.5,
-              borderBottomWidth: isBanner ? 0 : 1.5,
-              borderColor: theme.accentColor,
-            }}
-          >
-            <Text style={{ fontFamily, fontSize: textBase + 1, fontWeight: "900", color: isBanner ? "#FFFFFF" : theme.accentColor }}>
-              GRAND TOTAL
-            </Text>
-            <Text style={{ fontFamily, fontSize: textBase + 1, fontWeight: "900", color: isBanner ? "#FFFFFF" : theme.accentColor }}>
-              Rs. 339.00
-            </Text>
-          </View>
-
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}>
-            <Text style={{ fontFamily, fontSize: textBase - 0.5, color: "#475569" }}>Payment</Text>
-            <Text style={{ fontFamily, fontSize: textBase - 0.5, fontWeight: "700", color: "#0F172A" }}>CASH (PAID)</Text>
-          </View>
-
-          {showDynamicUpiQr ? (
-            <View style={{ alignItems: "center", marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderStyle: "dashed", borderColor: "#CBD5E1" }}>
-              <Text style={{ fontFamily, fontSize: 9, fontWeight: "800", color: theme.accentColor }}>
-                SCAN TO PAY VIA UPI
-              </Text>
-              <View
-                style={{
-                  width: 54,
-                  height: 54,
-                  marginVertical: 4,
-                  borderRadius: 8,
-                  borderWidth: 1.5,
-                  borderColor: theme.accentColor,
-                  backgroundColor: "#F8FAFC",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Ionicons name="qr-code-outline" size={34} color={theme.accentColor} />
-              </View>
-              <Text style={{ fontFamily, fontSize: 8.5, color: "#64748B" }}>
-                UPI: {upiId || "store@okaxis"}
-              </Text>
-            </View>
-          ) : null}
-
-          {isGst ? (
-            <View style={{ marginTop: 10, paddingTop: 14, borderTopWidth: 1, borderColor: theme.accentColor, alignItems: "flex-end" }}>
-              <Text style={{ fontFamily, fontSize: 9.5, fontWeight: "700", color: theme.accentColor }}>
-                Authorised Signatory
-              </Text>
-            </View>
-          ) : null}
-
-          <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
-
-          <Text style={{ fontFamily, fontSize: textBase, fontWeight: "700", textAlign: "center", color: theme.accentColor }}>
-            {footerNote || "Thank you! Visit again."}
-          </Text>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}>
+                    <Text style={{ fontFamily, fontSize: textBase - 0.5, color: "#475569" }}>Payment</Text>
+                    <Text style={{ fontFamily, fontSize: textBase - 0.5, fontWeight: "700", color: "#0F172A" }}>CASH (PAID)</Text>
+                  </View>
+                  {isGst ? (
+                    <View style={{ marginTop: 10, paddingTop: 14, borderTopWidth: 1, borderColor: theme.accentColor, alignItems: "flex-end" }}>
+                      <Text style={{ fontFamily, fontSize: 9.5, fontWeight: "700", color: theme.accentColor }}>
+                        Authorised Signatory
+                      </Text>
+                    </View>
+                  ) : null}
+                  <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
+                </View>
+              ),
+              upiQr: showDynamicUpiQr ? (
+                <View key="upiQr" style={{ alignItems: "center", paddingVertical: 6 }}>
+                  <Text style={{ fontFamily, fontSize: 9, fontWeight: "800", color: theme.accentColor }}>
+                    SCAN TO PAY VIA UPI
+                  </Text>
+                  <View
+                    style={{
+                      width: 54,
+                      height: 54,
+                      marginVertical: 4,
+                      borderRadius: 8,
+                      borderWidth: 1.5,
+                      borderColor: theme.accentColor,
+                      backgroundColor: "#F8FAFC",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Ionicons name="qr-code-outline" size={34} color={theme.accentColor} />
+                  </View>
+                  <Text style={{ fontFamily, fontSize: 8.5, color: "#64748B" }}>
+                    UPI: {upiId || "store@okaxis"}
+                  </Text>
+                  <DividerLine styleType={theme.dividerStyle} color={theme.accentColor} gap={dividerGap} />
+                </View>
+              ) : null,
+              footer: (
+                <View key="footer" style={{ paddingTop: 2 }}>
+                  <Text style={{ fontFamily, fontSize: textBase, fontWeight: "700", textAlign: "center", color: theme.accentColor }}>
+                    {footerNote || "Thank you! Visit again."}
+                  </Text>
+                </View>
+              ),
+            };
+            return theme.sectionOrder.filter((id) => !hidden.has(id)).map((id) => blocks[id] || null);
+          })()}
         </View>
       )}
 

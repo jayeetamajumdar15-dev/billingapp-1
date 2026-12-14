@@ -30,6 +30,8 @@ import {
   applyExhibitionInvoiceOverrides,
 } from "../utils/exhibitionStore";
 import { useResponsive, ResponsiveContainer } from "../utils/responsive";
+import { THEME } from "../config/theme";
+import ScreenHeader from "../components/ScreenHeader";
 
 export default function DashboardScreen({
   user,
@@ -254,73 +256,87 @@ export default function DashboardScreen({
       setTestingPrinter(false);
     }
   };
+  const filteredTransactions = recentTransactions.filter((t) =>
+    txModeFilter === "ALL"
+      ? true
+      : txModeFilter === "EXHIBITION"
+      ? t.saleMode === "EXHIBITION"
+      : t.saleMode !== "EXHIBITION"
+  );
+
   return (
-    <View style={{ flex: 1 }} className="flex-1 bg-slate-50">
-      <View
-        style={{ paddingTop: headerTopPadding, paddingHorizontal: isWide ? 16 : 12, backgroundColor: "#2563EB" }}
-        className="pb-3.5 shadow-sm"
-      >
-        <ResponsiveContainer maxWidth={1200} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        {!isWide ? (
-          <TouchableOpacity onPress={onOpenDrawer} className="p-1">
-            <Ionicons name="menu" size={26} color="#FFFFFF" />
-          </TouchableOpacity>
-        ) : (
-          <View className="flex-row items-center">
-            <Ionicons name="speedometer-outline" size={20} color="#BFDBFE" />
-            <Text className="text-blue-100 text-xs font-bold ml-1.5 uppercase tracking-wider">
-              Dashboard Overview
-            </Text>
+    <View style={{ flex: 1, backgroundColor: THEME.surface }}>
+      <ScreenHeader
+        title={user?.businessName || "Bistromate POS"}
+        subtitle="Live store pulse, billing & today's orders"
+        icon="speedometer-outline"
+        badge={`${stats?.todayInvoiceCount || 0} Bills Today`}
+        onOpenDrawer={onOpenDrawer}
+        rightActions={
+          <View className="flex-row items-center gap-2">
+            <TouchableOpacity
+              onPress={() => setShowBtGuide(true)}
+              style={{
+                backgroundColor: isWide ? "#F8FAFC" : "rgba(255,255,255,0.18)",
+                borderWidth: 1,
+                borderColor: isWide ? "#E2E8F0" : "rgba(255,255,255,0.28)",
+                borderRadius: 12,
+                paddingHorizontal: isWide ? 10 : 8,
+                paddingVertical: 7,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              <Ionicons name="bluetooth" size={16} color={isWide ? "#2563EB" : "#FFFFFF"} />
+              {isWide ? (
+                <Text className="text-xs font-bold text-slate-700 ml-1.5">Printer</Text>
+              ) : null}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={onRefresh}
+              style={{
+                backgroundColor: isWide ? "#F8FAFC" : "rgba(255,255,255,0.18)",
+                borderWidth: 1,
+                borderColor: isWide ? "#E2E8F0" : "rgba(255,255,255,0.28)",
+                borderRadius: 12,
+                paddingHorizontal: 9,
+                paddingVertical: 7,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Ionicons name="refresh" size={16} color={isWide ? "#334155" : "#FFFFFF"} />
+            </TouchableOpacity>
+            {isWide ? (
+              <TouchableOpacity
+                onPress={onCreateInvoice}
+                className="bg-blue-600 px-3.5 py-2 rounded-xl flex-row items-center shadow-xs"
+              >
+                <Ionicons name="add" size={16} color="#FFFFFF" />
+                <Text className="text-white text-xs font-extrabold ml-1">New Sale Bill</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
-        )}
-        <View className="flex-row items-center flex-1 justify-center px-2">
-          {user?.logo ? (
-            <Image
-              source={{ uri: user.logo }}
-              style={{ width: 28, height: 28, borderRadius: 14, marginRight: 8, borderWidth: 1, borderColor: "#FFFFFF" }}
-            />
-          ) : (
-            <Image
-              source={require("../../assets/bistromate_logo.png")}
-              style={{ width: 28, height: 28, borderRadius: 14, marginRight: 8, borderWidth: 1, borderColor: "#FFFFFF" }}
-            />
-          )}
-          <Text className="text-white text-base font-black uppercase tracking-wider" numberOfLines={1}>
-            {user?.businessName || "BISTROMATE"}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-1">
-          <TouchableOpacity
-            onPress={() => setShowBtGuide(true)}
-            className="bg-blue-700 p-1.5 rounded-full mr-1 items-center justify-center border border-blue-400"
-          >
-            <Ionicons name="bluetooth" size={19} color="#FFFFFF" />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={onRefresh} className="p-1">
-            <Ionicons name="sync" size={22} color="#FFFFFF" />
-          </TouchableOpacity>
-        </View>
-        </ResponsiveContainer>
-      </View>
+        }
+      />
+
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: isWide ? 16 : 12, paddingTop: 12, paddingBottom: 72 }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
+        contentContainerStyle={{ paddingHorizontal: isWide ? 20 : 12, paddingTop: 14, paddingBottom: 88 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <ResponsiveContainer maxWidth={1200}>
           {pendingOffline.length > 0 ? (
-            <View className="bg-blue-50 border border-blue-200 rounded-xl p-2.5 mb-2.5 flex-row items-center justify-between">
+            <View className="bg-blue-50 border border-blue-200 rounded-2xl p-3 mb-3 flex-row items-center justify-between">
               <View className="flex-row items-center flex-1 pr-2">
-                <View className="w-7 h-7 rounded-lg bg-blue-100 items-center justify-center mr-2">
-                  <Ionicons name="cloud-offline-outline" size={16} color="#2563EB" />
+                <View className="w-8 h-8 rounded-xl bg-blue-100 items-center justify-center mr-2.5">
+                  <Ionicons name="cloud-offline-outline" size={17} color="#2563EB" />
                 </View>
                 <View className="flex-1">
                   <Text className="text-xs font-extrabold text-slate-900">
                     {pendingOffline.length} Offline Bill{pendingOffline.length > 1 ? "s" : ""} Pending Sync
                   </Text>
-                  <Text className="text-[10px] text-slate-600 font-medium">
+                  <Text className="text-[11px] text-slate-600 font-medium">
                     Auto-uploads when internet connects
                   </Text>
                 </View>
@@ -328,41 +344,49 @@ export default function DashboardScreen({
               <TouchableOpacity
                 onPress={handleSyncOfflineNow}
                 disabled={syncingOffline}
-                className="bg-blue-600 px-2.5 py-1.5 rounded-lg flex-row items-center"
+                className="bg-blue-600 px-3 py-2 rounded-xl flex-row items-center"
               >
                 {syncingOffline ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <>
-                    <Ionicons name="cloud-upload-outline" size={13} color="#FFFFFF" />
-                    <Text className="text-white text-[11px] font-bold ml-1">Sync</Text>
+                    <Ionicons name="cloud-upload-outline" size={14} color="#FFFFFF" />
+                    <Text className="text-white text-xs font-bold ml-1.5">Sync Now</Text>
                   </>
                 )}
               </TouchableOpacity>
             </View>
           ) : null}
-          <View className="bg-white rounded-xl p-2.5 mb-2.5 border border-slate-200 flex-row items-center justify-between flex-wrap gap-2">
+
+          <View className="bg-white rounded-2xl p-3 mb-3.5 border border-slate-200 shadow-xs flex-row items-center justify-between flex-wrap gap-2.5">
             <View className="flex-row items-center flex-1 mr-2">
-              <View className={`w-8 h-8 rounded-lg items-center justify-center mr-2.5 ${saleMode === "EXHIBITION" ? "bg-blue-600" : "bg-blue-50 border border-blue-200"}`}>
-                <Ionicons
-                  name={saleMode === "EXHIBITION" ? "storefront" : "business-outline"}
-                  size={16}
-                  color={saleMode === "EXHIBITION" ? "#FFFFFF" : "#2563EB"}
+              {user?.logo ? (
+                <Image
+                  source={{ uri: user.logo }}
+                  style={{ width: 38, height: 38, borderRadius: 12, marginRight: 10, borderWidth: 1, borderColor: "#E2E8F0" }}
                 />
-              </View>
+              ) : (
+                <View className={`w-9 h-9 rounded-xl items-center justify-center mr-2.5 ${saleMode === "EXHIBITION" ? "bg-indigo-600" : "bg-blue-50 border border-blue-100"}`}>
+                  <Ionicons
+                    name={saleMode === "EXHIBITION" ? "storefront" : "business-outline"}
+                    size={17}
+                    color={saleMode === "EXHIBITION" ? "#FFFFFF" : "#2563EB"}
+                  />
+                </View>
+              )}
               <View className="flex-1">
                 <Text className="text-xs font-extrabold text-slate-900" numberOfLines={1}>
-                  {saleMode === "EXHIBITION" ? "Exhibition Mode Active" : "Normal Shop Mode"}
+                  {saleMode === "EXHIBITION" ? "Exhibition Counter Mode" : "Normal Shop Mode"}
                 </Text>
                 <TouchableOpacity onPress={() => onNavigateTab && onNavigateTab("inventory")} activeOpacity={0.7}>
-                  <Text className="text-[11px] font-semibold text-blue-600" numberOfLines={1}>
-                    {exhibitionItemsCount} exhibition items enabled • Manage Menu
+                  <Text className="text-[11px] font-semibold text-blue-600 mt-0.5" numberOfLines={1}>
+                    {exhibitionItemsCount} exhibition items active • Manage Menu
                   </Text>
                 </TouchableOpacity>
               </View>
             </View>
             <View className="flex-row items-center gap-2">
-              <View className="flex-row bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              <View className="flex-row bg-slate-100 p-1 rounded-xl border border-slate-200">
                 {[
                   { id: "SHOP", label: "Shop" },
                   { id: "EXHIBITION", label: "Exhibition" },
@@ -372,7 +396,7 @@ export default function DashboardScreen({
                     <TouchableOpacity
                       key={m.id}
                       onPress={() => handleToggleDashboardMode(m.id)}
-                      className={`px-2.5 py-1 rounded-md ${active ? "bg-blue-600" : "bg-transparent"}`}
+                      className={`px-3 py-1.5 rounded-lg ${active ? "bg-blue-600 shadow-xs" : "bg-transparent"}`}
                     >
                       <Text className={`text-[11px] font-bold ${active ? "text-white" : "text-slate-600"}`}>
                         {m.label}
@@ -381,316 +405,339 @@ export default function DashboardScreen({
                   );
                 })}
               </View>
+              {!isWide ? (
+                <TouchableOpacity
+                  onPress={onCreateInvoice}
+                  className="bg-blue-600 px-3 py-2 rounded-xl flex-row items-center"
+                >
+                  <Ionicons name="add" size={14} color="#FFFFFF" />
+                  <Text className="text-white text-[11px] font-bold ml-0.5">Bill</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+            {[
+              {
+                label: "Today's Revenue",
+                value: `Rs. ${Number(stats?.todaySalesTotal || 0).toLocaleString("en-IN")}`,
+                sub: `Shop Rs. ${stats?.shopSalesTotal || 0} · Exhib Rs. ${stats?.exhibitionSalesTotal || 0}`,
+                icon: "cash-outline",
+                color: "#059669",
+                bg: "#ECFDF5",
+                tab: "reports",
+              },
+              {
+                label: "Bills & Customers",
+                value: `${stats?.todayInvoiceCount || 0} Bills`,
+                sub: `${stats?.regularCustomers || 0} Regular VIPs active`,
+                icon: "receipt-outline",
+                color: "#2563EB",
+                bg: "#EFF6FF",
+                tab: "reports",
+              },
+              {
+                label: "Udhar Receivable",
+                value: `Rs. ${Number(stats?.totalReceivable || 0).toLocaleString("en-IN")}`,
+                sub: "Pending customer dues",
+                icon: "wallet-outline",
+                color: "#D97706",
+                bg: "#FFFBEB",
+                tab: "parties",
+              },
+              {
+                label: "Low Stock Alerts",
+                value: `${stats?.lowStockCount || 0} Items`,
+                sub: "Tap to restock inventory",
+                icon: "alert-circle-outline",
+                color: (stats?.lowStockCount || 0) > 0 ? "#DC2626" : "#4F46E5",
+                bg: (stats?.lowStockCount || 0) > 0 ? "#FEF2F2" : "#EEF2FF",
+                tab: "inventory",
+              },
+            ].map((kpi) => (
               <TouchableOpacity
-                onPress={onCreateInvoice}
-                className="bg-blue-600 px-2.5 py-1.5 rounded-lg flex-row items-center"
+                key={kpi.label}
+                onPress={() => onNavigateTab && onNavigateTab(kpi.tab)}
+                activeOpacity={0.85}
+                style={{ flexBasis: isWide ? "23.8%" : "48.2%", flexGrow: 1 }}
+                className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs"
               >
-                <Ionicons name="add" size={13} color="#FFFFFF" />
-                <Text className="text-white text-[11px] font-bold ml-0.5">Bill</Text>
+                <View className="flex-row items-center justify-between mb-2">
+                  <Text className="text-[11px] font-bold text-slate-500">{kpi.label}</Text>
+                  <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: kpi.bg, alignItems: "center", justifyContent: "center" }}>
+                    <Ionicons name={kpi.icon} size={15} color={kpi.color} />
+                  </View>
+                </View>
+                <Text className="text-lg font-black text-slate-900" numberOfLines={1}>
+                  {kpi.value}
+                </Text>
+                <Text className="text-[10.5px] font-medium text-slate-500 mt-0.5" numberOfLines={1}>
+                  {kpi.sub}
+                </Text>
               </TouchableOpacity>
-            </View>
+            ))}
           </View>
-          <View style={isWide ? { flexDirection: "row", gap: 12, alignItems: "stretch", marginBottom: 10 } : undefined}>
-            <View
-              style={isWide ? { flex: 1, marginBottom: 0 } : undefined}
-              className="bg-white rounded-xl p-2.5 mb-2.5 border border-slate-200 flex-row items-center justify-between"
-            >
-              <View className="flex-row items-center flex-1 mr-2">
-                <View className="w-9 h-9 rounded-lg bg-blue-600 items-center justify-center mr-2.5">
-                  <Ionicons name="bluetooth" size={19} color="#FFFFFF" />
-                </View>
-                <View className="flex-1">
-                  <View className="flex-row items-center">
-                    <Text className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                      Thermal Printer
-                    </Text>
-                    <View className="ml-2 bg-blue-50 px-1.5 py-0.5 rounded-full flex-row items-center border border-blue-200">
-                      <View className="w-1.5 h-1.5 rounded-full bg-blue-600 mr-1" />
-                      <Text className="text-[9px] font-bold text-blue-700">Ready</Text>
-                    </View>
-                  </View>
-                  <Text className="text-[11px] text-slate-500 font-medium mt-0.5">
-                    58mm / 80mm Bluetooth printer
-                  </Text>
-                </View>
-              </View>
-              <View className="flex-row items-center gap-1.5">
-                <TouchableOpacity
-                  onPress={handleTestSlip}
-                  disabled={testingPrinter}
-                  className="bg-slate-100 border border-slate-200 px-2.5 py-1.5 rounded-lg flex-row items-center"
-                >
-                  {testingPrinter ? (
-                    <ActivityIndicator size="small" color="#2563EB" />
-                  ) : (
-                    <>
-                      <Ionicons name="print-outline" size={13} color="#0F172A" />
-                      <Text className="text-slate-900 text-[11px] font-bold ml-1">Test</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setShowBtGuide(true)}
-                  className="bg-blue-600 px-2.5 py-1.5 rounded-lg flex-row items-center"
-                >
-                  <Ionicons name="bluetooth-outline" size={13} color="#FFFFFF" />
-                  <Text className="text-white text-[11px] font-bold ml-1">Connect</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-            <TouchableOpacity
-              onPress={() => (onNavigateTab ? onNavigateTab("reports") : onRefresh())}
-              activeOpacity={0.85}
-              style={isWide ? { flex: 1.4, marginBottom: 0 } : undefined}
-              className="bg-white rounded-xl p-3 mb-2.5 border border-slate-200"
-            >
-              <View className="flex-row items-center justify-between mb-2">
-                <Text className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Reports Overview
+
+          <View style={isWide ? { flexDirection: "row", gap: 16, alignItems: "flex-start" } : undefined}>
+            <View style={isWide ? { flex: 0.9 } : undefined}>
+              <View className="bg-white rounded-2xl p-4 mb-3.5 border border-slate-200 shadow-xs">
+                <Text className="text-xs font-extrabold text-slate-900 uppercase tracking-wider mb-3">
+                  Quick Shortcuts
                 </Text>
-                <View className="flex-row items-center">
-                  <Text className="text-xs font-bold text-blue-600 mr-1">
-                    Check Reports
-                  </Text>
-                  <Ionicons name="chevron-forward" size={14} color="#2563EB" />
-                </View>
-              </View>
-              <View className="flex-row justify-between items-center">
-                <View>
-                  <Text className="text-xs text-slate-500">Today Sales</Text>
-                  <Text className="text-xl font-black text-slate-900">
-                    Rs. {stats?.todaySalesTotal || 0}
-                  </Text>
-                </View>
-                <View className="items-end">
-                  <Text className="text-xs text-slate-500">Invoices</Text>
-                  <Text className="text-base font-bold text-blue-600">
-                    {stats?.todayInvoiceCount || 0} bills
-                  </Text>
-                </View>
-              </View>
-              <View className="flex-row gap-1.5 mt-2 pt-2 border-t border-slate-100">
-                <View className="flex-1 bg-blue-50 p-1.5 rounded-lg border border-blue-200">
-                  <Text className="text-[10px] text-slate-600">Regular</Text>
-                  <Text className="text-xs font-bold text-blue-700">
-                    {stats?.regularCustomers || 0} active
-                  </Text>
-                </View>
-                <View className="flex-1 bg-slate-100 p-1.5 rounded-lg border border-slate-200">
-                  <Text className="text-[10px] text-slate-600">Udhar</Text>
-                  <Text className="text-xs font-bold text-slate-900">
-                    Rs. {stats?.totalReceivable || 0}
-                  </Text>
-                </View>
-                <View className="flex-1 bg-slate-50 p-2 rounded-lg border border-slate-200">
-                  <Text className="text-[10px] text-slate-600">Low Stock</Text>
-                  <Text className="text-xs font-bold text-slate-900">
-                    {stats?.lowStockCount || 0} items
-                  </Text>
-                </View>
-              </View>
-              <View className="flex-row gap-1.5 mt-1.5">
-                <View className="flex-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200 flex-row items-center justify-between">
-                  <Text className="text-[10px] font-bold text-slate-600">Shop ({stats?.shopInvoiceCount || 0})</Text>
-                  <Text className="text-[11px] font-extrabold text-slate-900">Rs. {stats?.shopSalesTotal || 0}</Text>
-                </View>
-                <View className="flex-1 bg-blue-50 px-2 py-1 rounded-lg border border-blue-200 flex-row items-center justify-between">
-                  <Text className="text-[10px] font-bold text-blue-700">Exhibition ({stats?.exhibitionInvoiceCount || 0})</Text>
-                  <Text className="text-[11px] font-extrabold text-blue-700">Rs. {stats?.exhibitionSalesTotal || 0}</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-          </View>
-          <View className="flex-row items-center justify-between mb-2 px-1 flex-wrap gap-2">
-            <View>
-              <Text className="text-xs font-extrabold text-gray-700 uppercase tracking-widest">
-                Today's Sale Transactions
-              </Text>
-              <Text className="text-[10px] text-gray-400">
-                Resets daily at midnight • Full history in Reports
-              </Text>
-            </View>
-            <View className="flex-row items-center gap-1.5">
-              <View className="flex-row bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-                {[
-                  { id: "ALL", label: "All" },
-                  { id: "SHOP", label: "Shop" },
-                  { id: "EXHIBITION", label: "Exhib" },
-                ].map((f) => {
-                  const active = txModeFilter === f.id;
-                  return (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {[
+                    { label: "New Sale", icon: "add-circle-outline", color: "#2563EB", bg: "#EFF6FF", onPress: onCreateInvoice },
+                    { label: "Live Tables", icon: "grid-outline", color: "#059669", bg: "#ECFDF5", onPress: () => onNavigateTab && onNavigateTab("tables") },
+                    { label: "Customers", icon: "people-outline", color: "#4F46E5", bg: "#EEF2FF", onPress: () => onNavigateTab && onNavigateTab("parties") },
+                    { label: "PDF Reports", icon: "bar-chart-outline", color: "#D97706", bg: "#FFFBEB", onPress: () => onNavigateTab && onNavigateTab("reports") },
+                  ].map((qa) => (
                     <TouchableOpacity
-                      key={f.id}
-                      onPress={() => setTxModeFilter(f.id)}
-                      className={`px-2 py-0.5 rounded-md ${active ? "bg-blue-600" : "bg-transparent"}`}
+                      key={qa.label}
+                      onPress={qa.onPress}
+                      style={{ width: "48.2%" }}
+                      className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex-row items-center"
                     >
-                      <Text className={`text-[10px] font-bold ${active ? "text-white" : "text-slate-600"}`}>
-                        {f.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              <View className="bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                <Text className="text-[10px] font-bold text-blue-700">
-                  {recentTransactions.filter((t) => txModeFilter === "ALL" ? true : txModeFilter === "EXHIBITION" ? t.saleMode === "EXHIBITION" : t.saleMode !== "EXHIBITION").length} today
-                </Text>
-              </View>
-            </View>
-          </View>
-          {loading && !refreshing ? (
-            <View className="py-12 items-center">
-              <ActivityIndicator size="small" color="#2563EB" />
-            </View>
-          ) : recentTransactions.filter((t) => txModeFilter === "ALL" ? true : txModeFilter === "EXHIBITION" ? t.saleMode === "EXHIBITION" : t.saleMode !== "EXHIBITION").length === 0 ? (
-            <TouchableOpacity
-              onPress={onCreateInvoice}
-              activeOpacity={0.8}
-              className="bg-white rounded-2xl p-8 items-center justify-center border border-gray-200 active:bg-blue-50"
-            >
-              <FontAwesome5 name="file-invoice-dollar" size={36} color="#2563EB" />
-              <Text className="text-gray-700 font-bold text-sm mt-3">
-                {txModeFilter === "EXHIBITION" ? "No exhibition sales recorded yet today" : "No sales recorded yet today"}
-              </Text>
-              <Text className="text-gray-400 text-center text-xs mt-1">
-                Recent transactions reset fresh daily. Past invoices are safely stored in Reports -> Sales.
-              </Text>
-              <Text className="text-blue-600 font-bold text-xs mt-2">
-                Tap here or "+ Sale Invoice" below to create today's first bill!
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={isWide ? { flexDirection: "row", flexWrap: "wrap", gap: 12 } : undefined}>
-              {recentTransactions
-                .filter((t) => txModeFilter === "ALL" ? true : txModeFilter === "EXHIBITION" ? t.saleMode === "EXHIBITION" : t.saleMode !== "EXHIBITION")
-                .map((tx) => (
-                <TouchableOpacity
-                  key={tx._id}
-                  activeOpacity={0.8}
-                  style={isWide ? { width: isDesktop ? "48.9%" : "48.6%", marginBottom: 0 } : undefined}
-                  onPress={async () => {
-                    if (tx.isOfflinePending || String(tx._id).startsWith("offline_")) {
-                      setSelectedBill(tx);
-                      return;
-                    }
-                    setBillLoading(true);
-                    try {
-                      const res = await api.invoices.getOne(tx._id);
-                      if (res && res.success && res.invoice) {
-                        setSelectedBill(res.invoice);
-                      } else {
-                        setSelectedBill(tx);
-                      }
-                    } catch {
-                      setSelectedBill(tx);
-                    } finally {
-                      setBillLoading(false);
-                    }
-                  }}
-                  className="bg-white rounded-xl p-2.5 mb-2 border border-slate-200 flex-row items-center justify-between active:bg-blue-50"
-                >
-                  <View className="flex-1 pr-2">
-                    <View className="flex-row items-center">
-                      <Text className="text-[13px] font-extrabold text-slate-900 mr-2">
-                        {tx.partyName || "Cash Sale"}
-                      </Text>
-                      {tx.isOfflinePending ? (
-                        <View className="bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded mr-1">
-                          <Text className="text-[9px] font-bold text-blue-700">
-                            Offline
-                          </Text>
-                        </View>
-                      ) : null}
-                      {tx.isRegularCustomer ? (
-                        <View className="bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded mr-1">
-                          <Text className="text-[9px] font-bold text-blue-700">
-                            Regular
-                          </Text>
-                        </View>
-                      ) : null}
-                      {tx.saleMode === "EXHIBITION" ? (
-                        <View className="bg-blue-600 px-1.5 py-0.2 rounded">
-                          <Text className="text-[9px] font-bold text-white">
-                            Exhibition
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text className="text-[11px] text-slate-500 mt-0.5 font-bold">
-                      Bill #{tx.invoiceNumber} • {new Date(tx.invoiceDate || tx.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </Text>
-                    {tx.items && tx.items.length > 0 ? (
-                      <Text className="text-xs text-slate-700 font-semibold mt-0.5" numberOfLines={1}>
-                        {tx.items.map((it) => `${it.name || it.itemName} (x${it.quantity || it.qty || 1})`).join(", ")}
-                      </Text>
-                    ) : null}
-                    <View className="flex-row items-center gap-1.5 mt-1.5">
-                      <View
-                        className={`px-2 py-0.5 rounded border ${tx.paymentMode === "CASH"
-                          ? "bg-slate-100 border-slate-200"
-                          : "bg-blue-50 border-blue-200"
-                          }`}
-                      >
-                        <Text
-                          className={`text-[10px] font-bold ${tx.paymentMode === "CASH"
-                            ? "text-slate-800"
-                            : "text-blue-700"
-                            }`}
-                        >
-                          {tx.paymentMode}
-                        </Text>
+                      <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: qa.bg, alignItems: "center", justifyContent: "center", marginRight: 8 }}>
+                        <Ionicons name={qa.icon} size={16} color={qa.color} />
                       </View>
-                      <Text className="text-[10px] text-blue-600 font-bold">Details -&gt;</Text>
+                      <Text className="text-xs font-bold text-slate-800 flex-1" numberOfLines={1}>{qa.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              <View className="bg-slate-900 rounded-2xl p-4 mb-4">
+                <View className="flex-row items-center justify-between mb-2">
+                  <View className="flex-row items-center flex-1 pr-2">
+                    <View className="w-9 h-9 rounded-xl bg-blue-500/20 items-center justify-center mr-2.5">
+                      <Ionicons name="bluetooth" size={18} color="#60A5FA" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="text-xs font-extrabold text-white uppercase tracking-wider">
+                        Thermal Printer Ready
+                      </Text>
+                      <Text className="text-[11px] text-slate-400 mt-0.5">
+                        58mm / 80mm Bluetooth VEER B41
+                      </Text>
                     </View>
                   </View>
-                  <View className="items-end justify-between ml-2">
-                    <Text className="text-sm font-black text-slate-900 mb-1">
-                      Rs. {tx.grandTotal}
+                  <View className="bg-emerald-500/20 px-2 py-0.5 rounded-full">
+                    <Text className="text-[10px] font-bold text-emerald-300">Ready</Text>
+                  </View>
+                </View>
+                <View className="flex-row gap-2 mt-2.5">
+                  <TouchableOpacity
+                    onPress={handleTestSlip}
+                    disabled={testingPrinter}
+                    className="flex-1 bg-slate-800 border border-slate-700 py-2.5 rounded-xl flex-row items-center justify-center"
+                  >
+                    {testingPrinter ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons name="print-outline" size={14} color="#FFFFFF" />
+                        <Text className="text-white text-xs font-bold ml-1.5">Test Slip</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setShowBtGuide(true)}
+                    className="flex-1 bg-blue-600 py-2.5 rounded-xl flex-row items-center justify-center"
+                  >
+                    <Ionicons name="bluetooth-outline" size={14} color="#FFFFFF" />
+                    <Text className="text-white text-xs font-bold ml-1.5">Connect Guide</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+
+            <View style={isWide ? { flex: 1.45 } : undefined} className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+              <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100 flex-wrap gap-2">
+                <View>
+                  <Text className="text-sm font-extrabold text-slate-900">
+                    Today's Sale Transactions
+                  </Text>
+                  <Text className="text-[11px] text-slate-500">
+                    Resets daily at midnight · Full history in Reports
+                  </Text>
+                </View>
+                <View className="flex-row items-center gap-2">
+                  <View className="flex-row bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    {[
+                      { id: "ALL", label: "All" },
+                      { id: "SHOP", label: "Shop" },
+                      { id: "EXHIBITION", label: "Exhib" },
+                    ].map((f) => {
+                      const active = txModeFilter === f.id;
+                      return (
+                        <TouchableOpacity
+                          key={f.id}
+                          onPress={() => setTxModeFilter(f.id)}
+                          className={`px-2.5 py-1 rounded-lg ${active ? "bg-blue-600" : "bg-transparent"}`}
+                        >
+                          <Text className={`text-[10.5px] font-bold ${active ? "text-white" : "text-slate-600"}`}>
+                            {f.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <View className="bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200">
+                    <Text className="text-[10.5px] font-bold text-blue-700">
+                      {filteredTransactions.length} bills
                     </Text>
-                    <View className="flex-row items-center gap-1.5">
-                      <TouchableOpacity
-                        onPress={(e) => {
-                          e.stopPropagation && e.stopPropagation();
-                          handleEditInvoice(tx);
-                        }}
-                        className="bg-blue-50 border border-blue-200 px-2 py-1 rounded-lg flex-row items-center"
-                      >
-                        <Ionicons name="create-outline" size={12} color="#2563EB" />
-                        <Text className="text-blue-700 text-[11px] font-bold ml-1">Edit</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={(e) => {
-                          e.stopPropagation && e.stopPropagation();
-                          handleDeleteInvoice(tx._id, tx.invoiceNumber);
-                        }}
-                        className="bg-slate-100 border border-slate-200 px-2 py-1 rounded-lg flex-row items-center"
-                      >
-                        <Ionicons name="trash-outline" size={12} color="#0F172A" />
-                        <Text className="text-slate-900 text-[11px] font-bold ml-1">Del</Text>
-                      </TouchableOpacity>
-                    </View>
+                  </View>
+                </View>
+              </View>
+
+              {loading && !refreshing ? (
+                <View className="py-12 items-center">
+                  <ActivityIndicator size="small" color="#2563EB" />
+                </View>
+              ) : filteredTransactions.length === 0 ? (
+                <TouchableOpacity
+                  onPress={onCreateInvoice}
+                  activeOpacity={0.8}
+                  className="bg-slate-50 rounded-2xl p-8 items-center justify-center border border-dashed border-slate-300"
+                >
+                  <View className="w-12 h-12 rounded-2xl bg-blue-50 items-center justify-center mb-3">
+                    <FontAwesome5 name="file-invoice-dollar" size={22} color="#2563EB" />
+                  </View>
+                  <Text className="text-slate-800 font-extrabold text-sm">
+                    {txModeFilter === "EXHIBITION" ? "No exhibition sales recorded today" : "No sales recorded yet today"}
+                  </Text>
+                  <Text className="text-slate-500 text-center text-xs mt-1">
+                    Recent transactions reset daily. Past bills stay safely in Reports.
+                  </Text>
+                  <View className="mt-3 bg-blue-600 px-4 py-2 rounded-xl">
+                    <Text className="text-white font-bold text-xs">+ Create First Bill</Text>
                   </View>
                 </TouchableOpacity>
-              ))}
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {filteredTransactions.map((tx) => (
+                    <TouchableOpacity
+                      key={tx._id}
+                      activeOpacity={0.8}
+                      onPress={async () => {
+                        if (tx.isOfflinePending || String(tx._id).startsWith("offline_")) {
+                          setSelectedBill(tx);
+                          return;
+                        }
+                        setBillLoading(true);
+                        try {
+                          const res = await api.invoices.getOne(tx._id);
+                          if (res && res.success && res.invoice) {
+                            setSelectedBill(res.invoice);
+                          } else {
+                            setSelectedBill(tx);
+                          }
+                        } catch {
+                          setSelectedBill(tx);
+                        } finally {
+                          setBillLoading(false);
+                        }
+                      }}
+                      className="bg-slate-50 rounded-xl p-3 border border-slate-200 flex-row items-center justify-between"
+                    >
+                      <View className="flex-1 pr-2">
+                        <View className="flex-row items-center flex-wrap gap-1.5">
+                          <Text className="text-[13px] font-extrabold text-slate-900">
+                            {tx.partyName || "Cash Sale"}
+                          </Text>
+                          {tx.isOfflinePending ? (
+                            <View className="bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                              <Text className="text-[9px] font-bold text-amber-700">Offline</Text>
+                            </View>
+                          ) : null}
+                          {tx.isRegularCustomer ? (
+                            <View className="bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">
+                              <Text className="text-[9px] font-bold text-blue-700">VIP</Text>
+                            </View>
+                          ) : null}
+                          {tx.saleMode === "EXHIBITION" ? (
+                            <View className="bg-indigo-600 px-1.5 py-0.5 rounded">
+                              <Text className="text-[9px] font-bold text-white">Exhib</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text className="text-[11px] text-slate-500 mt-0.5 font-semibold">
+                          Bill #{tx.invoiceNumber} · {new Date(tx.invoiceDate || tx.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </Text>
+                        {tx.items && tx.items.length > 0 ? (
+                          <Text className="text-xs text-slate-700 font-medium mt-1" numberOfLines={1}>
+                            {tx.items.map((it) => `${it.name || it.itemName} (x${it.quantity || it.qty || 1})`).join(", ")}
+                          </Text>
+                        ) : null}
+                        <View className="flex-row items-center gap-2 mt-1.5">
+                          <View
+                            className={`px-2 py-0.5 rounded-md border ${tx.paymentMode === "CASH"
+                              ? "bg-white border-slate-200"
+                              : "bg-blue-50 border-blue-200"
+                              }`}
+                          >
+                            <Text
+                              className={`text-[10px] font-bold ${tx.paymentMode === "CASH" ? "text-slate-700" : "text-blue-700"}`}
+                            >
+                              {tx.paymentMode}
+                            </Text>
+                          </View>
+                          <Text className="text-[10.5px] text-blue-600 font-bold">View Details</Text>
+                        </View>
+                      </View>
+                      <View className="items-end justify-between ml-2">
+                        <Text className="text-sm font-black text-slate-900 mb-1.5">
+                          Rs. {tx.grandTotal}
+                        </Text>
+                        <View className="flex-row items-center gap-1.5">
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e.stopPropagation && e.stopPropagation();
+                              handleEditInvoice(tx);
+                            }}
+                            className="bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg flex-row items-center"
+                          >
+                            <Ionicons name="create-outline" size={12} color="#2563EB" />
+                            <Text className="text-blue-700 text-[11px] font-bold ml-1">Edit</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e.stopPropagation && e.stopPropagation();
+                              handleDeleteInvoice(tx._id, tx.invoiceNumber);
+                            }}
+                            className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg flex-row items-center"
+                          >
+                            <Ionicons name="trash-outline" size={12} color="#DC2626" />
+                            <Text className="text-red-600 text-[11px] font-bold ml-1">Del</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
             </View>
-          )}
+          </View>
         </ResponsiveContainer>
       </ScrollView>
-      <View
-        pointerEvents="box-none"
-        style={{ position: "absolute", bottom: 16, left: 0, right: 0, alignItems: "center", zIndex: 50, elevation: 8 }}
-      >
-        <TouchableOpacity
-          onPress={onCreateInvoice}
-          activeOpacity={0.85}
-          className="bg-blue-600 px-8 py-3.5 rounded-full shadow-lg shadow-blue-600/40 flex-row items-center border border-blue-400"
+      {!isWide ? (
+        <View
+          pointerEvents="box-none"
+          style={{ position: "absolute", bottom: 16, left: 0, right: 0, alignItems: "center", zIndex: 50, elevation: 8 }}
         >
-          <Ionicons name="add" size={22} color="#FFFFFF" />
-          <Text className="text-white font-extrabold text-sm ml-1.5 uppercase tracking-wider">
-            Sale Invoice
-          </Text>
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            onPress={onCreateInvoice}
+            activeOpacity={0.85}
+            className="bg-blue-600 px-8 py-3.5 rounded-full shadow-lg shadow-blue-600/40 flex-row items-center border border-blue-400"
+          >
+            <Ionicons name="add" size={22} color="#FFFFFF" />
+            <Text className="text-white font-extrabold text-sm ml-1.5 uppercase tracking-wider">
+              Sale Invoice
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
       {billLoading && (
         <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.3)", justifyContent: "center", alignItems: "center", zIndex: 999 }}>
           <View style={{ backgroundColor: "#FFFFFF", borderRadius: 16, padding: 24, alignItems: "center" }}>
@@ -833,8 +880,8 @@ export default function DashboardScreen({
       </Modal>
 
       <Modal visible={showBtGuide} animationType="slide" transparent={true}>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
-          <View style={{ backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 }}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: isWide ? "center" : "flex-end", alignItems: isWide ? "center" : "stretch", padding: isWide ? 24 : 0 }}>
+          <View style={{ backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, borderBottomLeftRadius: isWide ? 24 : 0, borderBottomRightRadius: isWide ? 24 : 0, padding: 20, width: "100%", maxWidth: isWide ? 500 : undefined }}>
             <View className="flex-row items-center justify-between mb-3">
               <View className="flex-row items-center">
                 <View className="w-8 h-8 rounded-full bg-blue-100 items-center justify-center mr-2">

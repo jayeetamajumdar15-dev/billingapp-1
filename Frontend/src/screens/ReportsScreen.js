@@ -678,7 +678,7 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                     placeholder="Search any report (e.g., GST, Daily, P&L, Waiter, Stock)..."
                     value={hubSearch}
                     onChangeText={setHubSearch}
-                    placeholderTextColor="#94A3B8"
+                    placeholderTextColor="#64748B"
                   />
                   {hubSearch ? (
                     <TouchableOpacity onPress={() => setHubSearch("")} className="p-1">

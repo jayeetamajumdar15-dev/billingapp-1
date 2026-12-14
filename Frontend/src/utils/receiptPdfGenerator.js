@@ -65,6 +65,29 @@ export const THEME_ACCENT_SWATCHES = [
   { label: "Indigo", color: "#4F46E5" },
 ];
 
+export const DEFAULT_SECTION_ORDER = ["header", "billInfo", "items", "totals", "upiQr", "footer"];
+
+export const RECEIPT_SECTION_META = {
+  header: { id: "header", label: "Store Name & Logo", desc: "Top logo, shop name, address & phone", icon: "storefront-outline" },
+  billInfo: { id: "billInfo", label: "Bill No & Customer", desc: "Bill number, table, date & guest details", icon: "receipt-outline" },
+  items: { id: "items", label: "Ordered Items Table", desc: "Dish list, quantity, rate & line total", icon: "list-outline" },
+  totals: { id: "totals", label: "Taxes & Grand Total", desc: "Subtotal, GST, discounts & payment mode", icon: "calculator-outline" },
+  upiQr: { id: "upiQr", label: "UPI Payment QR", desc: "Scannable instant payment QR block", icon: "qr-code-outline" },
+  footer: { id: "footer", label: "Thank You Message", desc: "Closing note & Google Maps link", icon: "heart-outline" },
+};
+
+export function normalizeSectionOrder(order) {
+  if (!Array.isArray(order) || !order.length) return [...DEFAULT_SECTION_ORDER];
+  const valid = [];
+  for (const id of order) {
+    if (DEFAULT_SECTION_ORDER.includes(id) && !valid.includes(id)) valid.push(id);
+  }
+  for (const id of DEFAULT_SECTION_ORDER) {
+    if (!valid.includes(id)) valid.push(id);
+  }
+  return valid;
+}
+
 export function resolveReceiptTheme(invoiceStyle = "modern_zudio", customConfig = {}) {
   const base = THEME_PRESET_DEFAULTS[invoiceStyle] || THEME_PRESET_DEFAULTS.modern_zudio;
   const cfg = customConfig && typeof customConfig === "object" ? customConfig : {};
@@ -81,6 +104,10 @@ export function resolveReceiptTheme(invoiceStyle = "modern_zudio", customConfig 
       : base.dividerStyle,
     density: ["compact", "balanced", "spacious"].includes(cfg.density) ? cfg.density : base.density,
     headerTag: String(cfg.headerTag || base.headerTag || "CUSTOMER COPY").trim() || "CUSTOMER COPY",
+    sectionOrder: normalizeSectionOrder(cfg.sectionOrder),
+    hiddenSections: Array.isArray(cfg.hiddenSections)
+      ? cfg.hiddenSections.filter((id) => DEFAULT_SECTION_ORDER.includes(id))
+      : [],
   };
 }
 
@@ -540,8 +567,9 @@ function buildCustomerReceiptCard(invoice, storeInfo = {}, options = {}, copyTit
     ? `<div style="margin-top:2px;font-size:10px;"><a href="${mapUrl}" style="color:#2563EB;text-decoration:none;font-weight:700;">Google Maps Location</a></div>`
     : "";
 
-  return `
-    <div class="receipt">
+  const hiddenSet = new Set(resolvedTheme.hiddenSections || []);
+  const sectionHtmlMap = {
+    header: `
       <div class="center"><span class="copy-badge">${badgeLabel}${channelLabel ? ` • ${channelLabel}` : ""}</span></div>
       <div class="header">
         ${logoHtml}
@@ -554,12 +582,16 @@ function buildCustomerReceiptCard(invoice, storeInfo = {}, options = {}, copyTit
         ${mapHtml}
       </div>
       <hr class="divider"/>
+    `,
+    billInfo: `
       ${showTokenNumber ? `<div class="meta"><b>Bill No: ${tokenDisplay}</b>${channelLabel ? ` &nbsp;|&nbsp; <b>${channelLabel}</b>` : ""}</div>` : ""}
       ${invoice?.tableName ? `<div class="meta"><b>Table: ${invoice.tableName}</b>${invoice.areaName ? ` (${invoice.areaName})` : ""}${invoice.pax ? ` | Guests: ${invoice.pax} PAX` : ""}</div>` : ""}
       <div class="meta">Created On: ${createdOn}</div>
       ${showBillType ? `<div class="meta">Bill To: ${saleLabel}</div>` : ""}
       ${billToCustomer}
       <hr class="divider"/>
+    `,
+    items: `
       <table class="items-table">
         <thead>
           <tr><th>Item Name</th><th>Qty</th><th>Rate</th><th>Total</th></tr>
@@ -567,6 +599,8 @@ function buildCustomerReceiptCard(invoice, storeInfo = {}, options = {}, copyTit
         <tbody>${itemRows}</tbody>
       </table>
       <hr class="divider"/>
+    `,
+    totals: `
       <table class="totals-table">
         <tr><td colspan="3">Subtotal</td><td style="text-align:right">Rs. ${invoice?.subtotal || invoice?.grandTotal || 0}</td></tr>
         ${invoice?.serviceChargeAmount > 0 ? `<tr><td colspan="3">Service Tax (${invoice.serviceChargeRate || 0}%)</td><td style="text-align:right">Rs. ${invoice.serviceChargeAmount}</td></tr>` : ""}
@@ -579,12 +613,22 @@ function buildCustomerReceiptCard(invoice, storeInfo = {}, options = {}, copyTit
       ${savingsHtml}
       ${signHtml}
       <hr class="divider"/>
+    `,
+    upiQr: "",
+    footer: `
       <div class="footer">
         ${footerNote}
         ${showGoogleMapLocation && mapUrl ? `<div style="margin-top:3px;font-size:9.5px;color:#2563EB;">Find Us: <a href="${mapUrl}" style="color:#2563EB;text-decoration:underline;font-weight:700;">Google Maps Location</a></div>` : ""}
       </div>
-    </div>
-  `;
+    `,
+  };
+
+  const renderedSections = resolvedTheme.sectionOrder
+    .filter((id) => !hiddenSet.has(id))
+    .map((id) => sectionHtmlMap[id] || "")
+    .join("");
+
+  return `<div class="receipt">${renderedSections}</div>`;
 }
 
 function buildCookerReceiptCard(invoice, storeInfo = {}, options = {}) {

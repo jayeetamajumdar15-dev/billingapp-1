@@ -734,6 +734,12 @@ router.put("/profile", protect, async (req, res) => {
             dividerStyle: String(invoiceThemeConfig.dividerStyle || "").trim().slice(0, 20),
             density: String(invoiceThemeConfig.density || "").trim().slice(0, 20),
             headerTag: String(invoiceThemeConfig.headerTag || "").trim().slice(0, 40),
+            sectionOrder: Array.isArray(invoiceThemeConfig.sectionOrder)
+              ? invoiceThemeConfig.sectionOrder.map((s) => String(s || "").trim()).filter(Boolean).slice(0, 8)
+              : ["header", "billInfo", "items", "totals", "upiQr", "footer"],
+            hiddenSections: Array.isArray(invoiceThemeConfig.hiddenSections)
+              ? invoiceThemeConfig.hiddenSections.map((s) => String(s || "").trim()).filter(Boolean).slice(0, 8)
+              : [],
           },
         }),
         ...(vipSchemeEnabled !== undefined && {

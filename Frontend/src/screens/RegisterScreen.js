@@ -267,7 +267,7 @@ export default function RegisterScreen({ onNavigate, onRegisterSuccess }) {
                     <TextInput
                       className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
                       placeholder="10-digit WhatsApp number"
-                      placeholderTextColor="#94A3B8"
+                      placeholderTextColor="#64748B"
                       value={phone}
                       onChangeText={setPhone}
                       keyboardType="phone-pad"
@@ -283,7 +283,7 @@ export default function RegisterScreen({ onNavigate, onRegisterSuccess }) {
                     <TextInput
                       className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
                       placeholder="Enter password"
-                      placeholderTextColor="#94A3B8"
+                      placeholderTextColor="#64748B"
                       value={password}
                       onChangeText={setPassword}
                       secureTextEntry={!showPassword}
@@ -301,7 +301,7 @@ export default function RegisterScreen({ onNavigate, onRegisterSuccess }) {
                     <TextInput
                       className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
                       placeholder="Confirm password"
-                      placeholderTextColor="#94A3B8"
+                      placeholderTextColor="#64748B"
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
                       secureTextEntry={!showPassword}
@@ -337,7 +337,7 @@ export default function RegisterScreen({ onNavigate, onRegisterSuccess }) {
                   <TextInput
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-lg text-slate-900 tracking-widest text-center font-black"
                     placeholder="000000"
-                    placeholderTextColor="#94A3B8"
+                    placeholderTextColor="#64748B"
                     value={otpCode}
                     onChangeText={setOtpCode}
                     keyboardType="number-pad"

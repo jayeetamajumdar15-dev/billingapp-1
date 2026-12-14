@@ -1050,7 +1050,7 @@ export default function TableScreen({
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-600 mb-1">Guest Name</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     value={guestName}
                     onChangeText={setGuestName}
                     placeholder="e.g. Rahul Sharma"
@@ -1060,7 +1060,7 @@ export default function TableScreen({
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-600 mb-1">Phone Number</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     value={guestPhone}
                     onChangeText={setGuestPhone}
                     placeholder="10-digit mobile"
@@ -1071,7 +1071,7 @@ export default function TableScreen({
 
                 <View className="mb-4">
                   <Text className="text-xs font-bold text-slate-600 mb-1">Reservation Time</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     value={guestTime}
                     onChangeText={setGuestTime}
                     placeholder="e.g. 8:00 PM Tonight"
@@ -1124,7 +1124,7 @@ export default function TableScreen({
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-600 mb-1">Table Number / Name</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     value={tableFormNo}
                     onChangeText={setTableFormNo}
                     placeholder="e.g. T-05, AC-02, R-01"
@@ -1240,7 +1240,7 @@ export default function TableScreen({
 
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-600 mb-1">Area Name</Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     value={areaFormName}
                     onChangeText={setAreaFormName}
                     placeholder="e.g. AC Dining Hall, Rooftop"
@@ -1252,7 +1252,7 @@ export default function TableScreen({
                   <Text className="text-xs font-bold text-slate-600 mb-1">
                     Service Tax / Service Charge (%)
                   </Text>
-                  <TextInput
+                  <TextInput placeholderTextColor="#64748B"
                     value={areaFormRate}
                     onChangeText={setAreaFormRate}
                     placeholder="e.g. 5 for 5%"

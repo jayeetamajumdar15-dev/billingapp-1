@@ -57,6 +57,20 @@ function sanitizeHexColor(val, fallback = "#0F172A") {
   return /^#[0-9A-Fa-f]{6}$/.test(s) ? s : fallback;
 }
 
+const DEFAULT_SECTION_ORDER = ["header", "billInfo", "items", "totals", "upiQr", "footer"];
+
+function normalizeSectionOrder(order) {
+  if (!Array.isArray(order) || !order.length) return [...DEFAULT_SECTION_ORDER];
+  const valid = [];
+  for (const id of order) {
+    if (DEFAULT_SECTION_ORDER.includes(id) && !valid.includes(id)) valid.push(id);
+  }
+  for (const id of DEFAULT_SECTION_ORDER) {
+    if (!valid.includes(id)) valid.push(id);
+  }
+  return valid;
+}
+
 export function resolveInvoiceTheme(storeInfo = {}) {
   const styleId = String(storeInfo?.invoiceStyle || "modern_zudio").trim();
   const base = PRESET_THEMES[styleId] || PRESET_THEMES.modern_zudio;
@@ -78,8 +92,12 @@ export function resolveInvoiceTheme(storeInfo = {}) {
     ? custom.density
     : base.density;
   const headerTag = String(custom.headerTag || base.headerTag || "CUSTOMER COPY").trim().slice(0, 40);
+  const sectionOrder = normalizeSectionOrder(custom.sectionOrder);
+  const hiddenSections = Array.isArray(custom.hiddenSections)
+    ? custom.hiddenSections.filter((s) => DEFAULT_SECTION_ORDER.includes(s))
+    : [];
 
-  return { styleId, accentColor, headerStyle, fontStyle, dividerStyle, density, headerTag };
+  return { styleId, accentColor, headerStyle, fontStyle, dividerStyle, density, headerTag, sectionOrder, hiddenSections };
 }
 
 function isSupportedPdfImage(buf) {
@@ -313,126 +331,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
 
       const isBanner = theme.headerStyle === "banner";
       const isTinted = theme.headerStyle === "tinted";
-      if (isBanner || isTinted) {
-        let headerBlockH = 42 + (logoBuf ? 58 : 0);
-        if (storeAddress) headerBlockH += Math.ceil(storeAddress.length / 28) * 10;
-        if (storePhone) headerBlockH += 11;
-        if (storeEmail) headerBlockH += 11;
-        if (storeGstin) headerBlockH += 11;
-        if (storeFssai) headerBlockH += 11;
-        if (showMapLocation) headerBlockH += 12;
-
-        if (isBanner) {
-          doc.rect(0, 0, pageWidth, headerBlockH).fill(theme.accentColor);
-          doc.y = 12;
-        } else {
-          doc.rect(8, 8, pageWidth - 16, headerBlockH).fill("#F1F5F9");
-          doc.rect(8, 8, pageWidth - 16, 4).fill(theme.accentColor);
-          doc.y = 16;
-        }
-      }
-
-      if (logoBuf) {
-        try {
-          const logoSize = isCompact ? 42 : 52;
-          const logoX = leftX + (contentWidth - logoSize) / 2;
-          doc.image(logoBuf, logoX, doc.y, {
-            fit: [logoSize, logoSize],
-            align: "center",
-            valign: "center",
-          });
-          doc.y += logoSize + 5;
-        } catch (imgErr) {
-          console.warn("Logo render notice:", imgErr.message);
-        }
-      }
-
-      const headerTitleColor = isBanner ? "#FFFFFF" : theme.accentColor;
-      const headerSubColor = isBanner ? "#E2E8F0" : "#1E293B";
-
-      if (theme.headerTag) {
-        doc
-          .fontSize(7)
-          .font(fontBold)
-          .fillColor(isBanner ? "#E2E8F0" : theme.accentColor)
-          .text(theme.headerTag.toUpperCase(), leftX, doc.y, {
-            width: contentWidth,
-            align: "center",
-          });
-        doc.y += 2;
-      }
-
-      doc
-        .fontSize(isCompact ? 11 : 12.5)
-        .font(fontBold)
-        .fillColor(headerTitleColor)
-        .text(storeName.toUpperCase(), leftX, doc.y, {
-          width: contentWidth,
-          align: "center",
-        });
-
-      doc.moveDown(0.12);
-
-      if (storeAddress) {
-        doc
-          .fontSize(8)
-          .font(fontRegular)
-          .fillColor(headerSubColor)
-          .text(storeAddress, leftX, doc.y, {
-            width: contentWidth,
-            align: "center",
-            lineGap: 1.3,
-          });
-      }
-
-      if (storePhone) {
-        doc.fontSize(8).font(fontRegular).fillColor(headerSubColor).text(`Phone: ${storePhone}`, leftX, doc.y + 1, {
-          width: contentWidth,
-          align: "center",
-        });
-      }
-
-      if (storeEmail) {
-        doc.fontSize(7.8).font(fontRegular).fillColor(isBanner ? "#CBD5E1" : "#334155").text(`@: ${storeEmail}`, leftX, doc.y + 1, {
-          width: contentWidth,
-          align: "center",
-        });
-      }
-
-      if (storeGstin) {
-        doc.fontSize(8).font(fontBold).fillColor(headerTitleColor).text(`GSTIN: ${storeGstin}`, leftX, doc.y + 1, {
-          width: contentWidth,
-          align: "center",
-        });
-      }
-
-      if (storeFssai) {
-        doc.fontSize(7.8).font(fontRegular).fillColor(headerSubColor).text(`FSSAI Lic. No: ${storeFssai}`, leftX, doc.y + 1, {
-          width: contentWidth,
-          align: "center",
-        });
-      }
-
-      if (showMapLocation) {
-        const cleanMapUrl = storeMapLocation.startsWith("http")
-          ? storeMapLocation
-          : `https://${storeMapLocation}`;
-        doc
-          .fontSize(7.8)
-          .font(fontBold)
-          .fillColor(isBanner ? "#93C5FD" : "#2563EB")
-          .text("View on Google Maps", leftX, doc.y + 1, {
-            width: contentWidth,
-            align: "center",
-            link: cleanMapUrl,
-            underline: true,
-          });
-      }
-
-      doc.y += sectionGap + (isBanner ? 8 : 1);
-      drawDivider(doc.y);
-      doc.y += sectionGap + 1;
-
       const formattedDate = safeIstDate(safeInvoice.invoiceDate || safeInvoice.createdAt);
       const billNo = (safeInvoice.invoiceNumber || "1").toString();
       const paymentMode = (safeInvoice.paymentMode || "CASH").toUpperCase();
@@ -448,89 +346,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
       const custName = (safeInvoice.partyName || "").trim();
       const custPhone = (safeInvoice.partyPhone || "").trim();
 
-      doc.fontSize(8.4).font(fontBold).fillColor(theme.accentColor);
-      doc.text(`Bill No: ${billNo}`, leftX, doc.y, { width: contentWidth });
-
-      if (safeInvoice.tableName) {
-        const areaTag = safeInvoice.areaName ? ` (${safeInvoice.areaName})` : "";
-        const paxTag = safeInvoice.pax ? ` • ${safeInvoice.pax} Guests` : "";
-        doc.font(fontBold).fillColor("#2563EB");
-        doc.text(`Table: ${safeInvoice.tableName}${areaTag}${paxTag}`, leftX, doc.y + 1.5, { width: contentWidth });
-      }
-
-      doc.font(fontRegular).fillColor("#1E293B");
-      doc.text(`Created On: ${formattedDate}`, leftX, doc.y + 1.5, { width: contentWidth });
-      doc.text(`Bill To: ${saleLabel}`, leftX, doc.y + 1.5, { width: contentWidth });
-
-      if (custName && custName !== "Walk-in Customer") {
-        const custLine = custPhone ? `${custName} | ${custPhone}` : custName;
-        doc.text(`Customer: ${custLine}`, leftX, doc.y + 1.5, { width: contentWidth });
-      } else if (custPhone) {
-        doc.text(`Phone: ${custPhone}`, leftX, doc.y + 1.5, { width: contentWidth });
-      }
-
-      doc.y += sectionGap;
-      drawDivider(doc.y);
-      doc.y += sectionGap;
-
-      const colItemX = leftX;
-      const colItemW = contentWidth - 108;
-      const colQtyX = leftX + colItemW + 2;
-      const colQtyW = 26;
-      const colRateX = colQtyX + colQtyW + 2;
-      const colRateW = 36;
-      const colTotalX = colRateX + colRateW + 2;
-      const colTotalW = 40;
-
-      const headerY = doc.y;
-      doc.fontSize(bodyFontSize).font(fontBold).fillColor(theme.accentColor);
-      doc.text(theme.styleId === "gst_detailed" ? "Item (HSN)" : "Item Name", colItemX, headerY, { width: colItemW });
-      doc.text("Qty", colQtyX, headerY, { width: colQtyW, align: "center" });
-      doc.text("Rate", colRateX, headerY, { width: colRateW, align: "right" });
-      doc.text("Total", colTotalX, headerY, { width: colTotalW, align: "right" });
-
-      doc.y = headerY + 13;
-      drawSolidLine(doc.y, theme.accentColor, 0.75);
-      doc.y += 5;
-
-      for (const it of items) {
-        const rowY = doc.y;
-        const pQty = safeNum(it?.parcelQuantity, 0);
-        const qty = safeNum(it?.quantity, 1);
-        const parcelLabel =
-          pQty > 0
-            ? pQty >= qty
-              ? " [PARCEL]"
-              : ` [${pQty}P/${qty - pQty}D]`
-            : "";
-        const spiceLabel = it?.spiceLevel && it.spiceLevel !== "Medium" ? ` [Spice: ${it.spiceLevel}]` : "";
-        const hsnSuffix = theme.styleId === "gst_detailed" && it?.hsnCode ? ` (${it.hsnCode})` : "";
-        const name = `${(it?.name || "Item").toString()}${hsnSuffix}${spiceLabel}${parcelLabel}`;
-        const rateVal = safeNum(it?.sellingPrice ?? it?.price ?? it?.rate, 0);
-        const totalVal = safeNum(it?.total, rateVal * qty);
-
-        doc.fontSize(bodyFontSize).font(fontRegular).fillColor("#0F172A");
-        const nameHeight = doc.heightOfString(name, { width: colItemW });
-
-        doc.text(name, colItemX, rowY, { width: colItemW });
-        doc.text(`${qty}`, colQtyX, rowY, { width: colQtyW, align: "center" });
-        doc.text(Number.isInteger(rateVal) ? `${rateVal}` : rateVal.toFixed(2), colRateX, rowY, {
-          width: colRateW,
-          align: "right",
-        });
-        doc.font(fontBold);
-        doc.text(Number.isInteger(totalVal) ? `${totalVal}` : totalVal.toFixed(2), colTotalX, rowY, {
-          width: colTotalW,
-          align: "right",
-        });
-
-        doc.y = rowY + Math.max(12, nameHeight + rowPad);
-      }
-
-      doc.y += 2;
-      drawDivider(doc.y);
-      doc.y += sectionGap;
-
       const printRow = (label, value, isBold = false, color = "#1E293B", fontSize = bodyFontSize + 0.2) => {
         const y = doc.y;
         doc.fontSize(fontSize).font(isBold ? fontBold : fontRegular).fillColor(color);
@@ -539,155 +354,374 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
         doc.y = y + (fontSize >= 10 ? 15 : 12.5);
       };
 
-      const subtotalVal = safeNum(safeInvoice.subtotal, grandVal);
-      printRow("Subtotal", `Rs. ${subtotalVal.toFixed(2)}`);
+      const renderSections = {
+        header: () => {
+          const boxTop = Math.max(8, doc.y - 4);
+          if (isBanner || isTinted) {
+            let headerBlockH = 42 + (logoBuf ? 58 : 0);
+            if (storeAddress) headerBlockH += Math.ceil(storeAddress.length / 28) * 10;
+            if (storePhone) headerBlockH += 11;
+            if (storeEmail) headerBlockH += 11;
+            if (storeGstin) headerBlockH += 11;
+            if (storeFssai) headerBlockH += 11;
+            if (showMapLocation) headerBlockH += 12;
 
-      if (safeNum(safeInvoice.serviceChargeAmount) > 0) {
-        const scRate = safeInvoice.serviceChargeRate ? ` (${safeInvoice.serviceChargeRate}%)` : "";
-        printRow(`Service Charge${scRate}`, `Rs. ${safeNum(safeInvoice.serviceChargeAmount).toFixed(2)}`, false, "#2563EB");
-      }
+            if (isBanner) {
+              doc.rect(0, boxTop, pageWidth, headerBlockH).fill(theme.accentColor);
+              doc.y = boxTop + 8;
+            } else {
+              doc.rect(8, boxTop, pageWidth - 16, headerBlockH).fill("#F1F5F9");
+              doc.rect(8, boxTop, pageWidth - 16, 4).fill(theme.accentColor);
+              doc.y = boxTop + 10;
+            }
+          }
 
-      if (safeNum(safeInvoice.discountTotal) > 0) {
-        printRow("Discount", `-Rs. ${safeNum(safeInvoice.discountTotal).toFixed(2)}`, false, "#059669");
-      }
+          if (logoBuf) {
+            try {
+              const logoSize = isCompact ? 42 : 52;
+              const logoX = leftX + (contentWidth - logoSize) / 2;
+              doc.image(logoBuf, logoX, doc.y, {
+                fit: [logoSize, logoSize],
+                align: "center",
+                valign: "center",
+              });
+              doc.y += logoSize + 5;
+            } catch (imgErr) {
+              console.warn("Logo render notice:", imgErr.message);
+            }
+          }
 
-      if (safeNum(safeInvoice.regularDiscountAmount) > 0) {
-        const discRate = safeInvoice.regularDiscountAppliedPercent || safeInvoice.regularDiscountRate;
-        const discLabel = discRate ? `VIP Discount (${discRate}%)` : "VIP Discount";
-        printRow(discLabel, `-Rs. ${safeNum(safeInvoice.regularDiscountAmount).toFixed(2)}`, true, "#059669");
-      }
+          const headerTitleColor = isBanner ? "#FFFFFF" : theme.accentColor;
+          const headerSubColor = isBanner ? "#E2E8F0" : "#1E293B";
 
-      if (safeInvoice.freebieItemGiven) {
-        printRow("Complimentary", `${safeInvoice.freebieItemGiven}`, true, "#2563EB");
-      }
+          if (theme.headerTag) {
+            doc
+              .fontSize(7)
+              .font(fontBold)
+              .fillColor(isBanner ? "#E2E8F0" : theme.accentColor)
+              .text(theme.headerTag.toUpperCase(), leftX, doc.y, {
+                width: contentWidth,
+                align: "center",
+              });
+            doc.y += 2;
+          }
 
-      if (safeNum(safeInvoice.taxTotal) > 0) {
-        printRow("GST / Tax", `Rs. ${safeNum(safeInvoice.taxTotal).toFixed(2)}`);
-      }
+          doc
+            .fontSize(isCompact ? 11 : 12.5)
+            .font(fontBold)
+            .fillColor(headerTitleColor)
+            .text(storeName.toUpperCase(), leftX, doc.y, {
+              width: contentWidth,
+              align: "center",
+            });
 
-      if (safeNum(safeInvoice.roundOff) !== 0) {
-        const rOff = safeNum(safeInvoice.roundOff);
-        printRow("Round Off", `Rs. ${rOff > 0 ? "+" : ""}${rOff.toFixed(2)}`);
-      }
+          doc.moveDown(0.12);
 
-      doc.y += 2;
-      drawSolidLine(doc.y, theme.accentColor, 0.9);
-      doc.y += 5;
+          if (storeAddress) {
+            doc
+              .fontSize(8)
+              .font(fontRegular)
+              .fillColor(headerSubColor)
+              .text(storeAddress, leftX, doc.y, {
+                width: contentWidth,
+                align: "center",
+                lineGap: 1.3,
+              });
+          }
 
-      printRow("GRAND TOTAL", `Rs. ${grandVal.toFixed(2)}`, true, theme.accentColor, 10.5);
+          if (storePhone) {
+            doc.fontSize(8).font(fontRegular).fillColor(headerSubColor).text(`Phone: ${storePhone}`, leftX, doc.y + 1, {
+              width: contentWidth,
+              align: "center",
+            });
+          }
 
-      drawSolidLine(doc.y - 1, theme.accentColor, 0.9);
-      doc.y += 5;
+          if (storeEmail) {
+            doc.fontSize(7.8).font(fontRegular).fillColor(isBanner ? "#CBD5E1" : "#334155").text(`@: ${storeEmail}`, leftX, doc.y + 1, {
+              width: contentWidth,
+              align: "center",
+            });
+          }
 
-      const payStatus = (safeInvoice.paymentStatus || "PAID").toUpperCase();
-      printRow("Payment Mode", `${paymentMode} (${payStatus})`, true, paymentMode === "CREDIT" ? "#DC2626" : "#0F172A", 8);
+          if (storeGstin) {
+            doc.fontSize(8).font(fontBold).fillColor(headerTitleColor).text(`GSTIN: ${storeGstin}`, leftX, doc.y + 1, {
+              width: contentWidth,
+              align: "center",
+            });
+          }
 
-      if (paymentMode === "UPI/CASH") {
-        printRow(
-          "Split Breakdown",
-          `Cash: Rs.${safeNum(safeInvoice.cashAmount)} | UPI: Rs.${safeNum(safeInvoice.upiAmount)}`,
-          false,
-          "#334155",
-          7.8
-        );
-      }
+          if (storeFssai) {
+            doc.fontSize(7.8).font(fontRegular).fillColor(headerSubColor).text(`FSSAI Lic. No: ${storeFssai}`, leftX, doc.y + 1, {
+              width: contentWidth,
+              align: "center",
+            });
+          }
 
-      if (totalSaved > 0) {
-        doc.y += 2;
-        doc
-          .fontSize(8)
-          .font(fontBold)
-          .fillColor("#059669")
-          .text(`You Saved Rs. ${totalSaved.toFixed(0)} on this bill!`, leftX, doc.y, {
-            width: contentWidth,
-            align: "center",
-          });
-      }
+          if (showMapLocation) {
+            const cleanMapUrl = storeMapLocation.startsWith("http")
+              ? storeMapLocation
+              : `https://${storeMapLocation}`;
+            doc
+              .fontSize(7.8)
+              .font(fontBold)
+              .fillColor(isBanner ? "#93C5FD" : "#2563EB")
+              .text("View on Google Maps", leftX, doc.y + 1, {
+                width: contentWidth,
+                align: "center",
+                link: cleanMapUrl,
+                underline: true,
+              });
+          }
 
-      if (upiQrBuf) {
-        doc.y += sectionGap;
-        drawDivider(doc.y);
-        doc.y += sectionGap;
+          doc.y += sectionGap + (isBanner ? 8 : 1);
+          drawDivider(doc.y);
+          doc.y += sectionGap + 1;
+        },
+        billInfo: () => {
+          doc.fontSize(8.4).font(fontBold).fillColor(theme.accentColor);
+          doc.text(`Bill No: ${billNo}`, leftX, doc.y, { width: contentWidth });
 
-        doc
-          .fontSize(8.2)
-          .font(fontBold)
-          .fillColor(theme.accentColor)
-          .text("SCAN TO PAY VIA ANY UPI APP", leftX, doc.y, {
-            width: contentWidth,
-            align: "center",
-          });
+          if (safeInvoice.tableName) {
+            const areaTag = safeInvoice.areaName ? ` (${safeInvoice.areaName})` : "";
+            const paxTag = safeInvoice.pax ? ` • ${safeInvoice.pax} Guests` : "";
+            doc.font(fontBold).fillColor("#2563EB");
+            doc.text(`Table: ${safeInvoice.tableName}${areaTag}${paxTag}`, leftX, doc.y + 1.5, { width: contentWidth });
+          }
 
-        doc.y += 3;
-        const qrSize = 94;
-        const qrX = leftX + (contentWidth - qrSize) / 2;
-        doc.image(upiQrBuf, qrX, doc.y, { width: qrSize, height: qrSize });
-        doc.y += qrSize + 4;
+          doc.font(fontRegular).fillColor("#1E293B");
+          doc.text(`Created On: ${formattedDate}`, leftX, doc.y + 1.5, { width: contentWidth });
+          doc.text(`Bill To: ${saleLabel}`, leftX, doc.y + 1.5, { width: contentWidth });
 
-        doc
-          .fontSize(7.5)
-          .font(fontBold)
-          .fillColor("#2563EB")
-          .text(`Amount: Rs. ${grandVal.toFixed(2)}`, leftX, doc.y, {
-            width: contentWidth,
-            align: "center",
-          });
+          if (custName && custName !== "Walk-in Customer") {
+            const custLine = custPhone ? `${custName} | ${custPhone}` : custName;
+            doc.text(`Customer: ${custLine}`, leftX, doc.y + 1.5, { width: contentWidth });
+          } else if (custPhone) {
+            doc.text(`Phone: ${custPhone}`, leftX, doc.y + 1.5, { width: contentWidth });
+          }
 
-        doc
-          .fontSize(7)
-          .font(fontRegular)
-          .fillColor("#64748B")
-          .text(`UPI ID: ${upiId}`, leftX, doc.y + 1, {
-            width: contentWidth,
-            align: "center",
-          });
-      }
+          doc.y += sectionGap;
+          drawDivider(doc.y);
+          doc.y += sectionGap;
+        },
+        items: () => {
+          const colItemX = leftX;
+          const colItemW = contentWidth - 108;
+          const colQtyX = leftX + colItemW + 2;
+          const colQtyW = 26;
+          const colRateX = colQtyX + colQtyW + 2;
+          const colRateW = 36;
+          const colTotalX = colRateX + colRateW + 2;
+          const colTotalW = 40;
 
-      if (theme.styleId === "gst_detailed") {
-        doc.y += 14;
-        drawSolidLine(doc.y, "#334155", 0.5);
-        doc.y += 3;
-        doc
-          .fontSize(7.5)
-          .font(fontBold)
-          .fillColor("#334155")
-          .text("Authorised Signatory", leftX, doc.y, { width: contentWidth, align: "right" });
-      }
+          const headerY = doc.y;
+          doc.fontSize(bodyFontSize).font(fontBold).fillColor(theme.accentColor);
+          doc.text(theme.styleId === "gst_detailed" ? "Item (HSN)" : "Item Name", colItemX, headerY, { width: colItemW });
+          doc.text("Qty", colQtyX, headerY, { width: colQtyW, align: "center" });
+          doc.text("Rate", colRateX, headerY, { width: colRateW, align: "right" });
+          doc.text("Total", colTotalX, headerY, { width: colTotalW, align: "right" });
 
-      doc.y += sectionGap;
-      drawDivider(doc.y);
-      doc.y += sectionGap + 1;
+          doc.y = headerY + 13;
+          drawSolidLine(doc.y, theme.accentColor, 0.75);
+          doc.y += 5;
 
-      const footerMsg = (
-        storeInfo.billFooterMessage ||
-        safeInvoice.billFooterMessage ||
-        "Thank you! Visit again."
-      ).trim();
+          for (const it of items) {
+            const rowY = doc.y;
+            const pQty = safeNum(it?.parcelQuantity, 0);
+            const qty = safeNum(it?.quantity, 1);
+            const parcelLabel =
+              pQty > 0
+                ? pQty >= qty
+                  ? " [PARCEL]"
+                  : ` [${pQty}P/${qty - pQty}D]`
+                : "";
+            const spiceLabel = it?.spiceLevel && it.spiceLevel !== "Medium" ? ` [Spice: ${it.spiceLevel}]` : "";
+            const hsnSuffix = theme.styleId === "gst_detailed" && it?.hsnCode ? ` (${it.hsnCode})` : "";
+            const name = `${(it?.name || "Item").toString()}${hsnSuffix}${spiceLabel}${parcelLabel}`;
+            const rateVal = safeNum(it?.sellingPrice ?? it?.price ?? it?.rate, 0);
+            const totalVal = safeNum(it?.total, rateVal * qty);
 
-      doc
-        .fontSize(8.5)
-        .font(fontBold)
-        .fillColor(theme.accentColor)
-        .text(footerMsg, leftX, doc.y, {
-          width: contentWidth,
-          align: "center",
-        });
+            doc.fontSize(bodyFontSize).font(fontRegular).fillColor("#0F172A");
+            const nameHeight = doc.heightOfString(name, { width: colItemW });
 
-      if (showMapLocation) {
-        const cleanMapUrl = storeMapLocation.startsWith("http")
-          ? storeMapLocation
-          : `https://${storeMapLocation}`;
-        doc.y += 4;
-        doc
-          .fontSize(7.5)
-          .font(fontBold)
-          .fillColor("#2563EB")
-          .text("Locate Us on Google Maps", leftX, doc.y, {
-            width: contentWidth,
-            align: "center",
-            link: cleanMapUrl,
-            underline: true,
-          });
+            doc.text(name, colItemX, rowY, { width: colItemW });
+            doc.text(`${qty}`, colQtyX, rowY, { width: colQtyW, align: "center" });
+            doc.text(Number.isInteger(rateVal) ? `${rateVal}` : rateVal.toFixed(2), colRateX, rowY, {
+              width: colRateW,
+              align: "right",
+            });
+            doc.font(fontBold);
+            doc.text(Number.isInteger(totalVal) ? `${totalVal}` : totalVal.toFixed(2), colTotalX, rowY, {
+              width: colTotalW,
+              align: "right",
+            });
+
+            doc.y = rowY + Math.max(12, nameHeight + rowPad);
+          }
+
+          doc.y += 2;
+          drawDivider(doc.y);
+          doc.y += sectionGap;
+        },
+        totals: () => {
+          const subtotalVal = safeNum(safeInvoice.subtotal, grandVal);
+          printRow("Subtotal", `Rs. ${subtotalVal.toFixed(2)}`);
+
+          if (safeNum(safeInvoice.serviceChargeAmount) > 0) {
+            const scRate = safeInvoice.serviceChargeRate ? ` (${safeInvoice.serviceChargeRate}%)` : "";
+            printRow(`Service Charge${scRate}`, `Rs. ${safeNum(safeInvoice.serviceChargeAmount).toFixed(2)}`, false, "#2563EB");
+          }
+
+          if (safeNum(safeInvoice.discountTotal) > 0) {
+            printRow("Discount", `-Rs. ${safeNum(safeInvoice.discountTotal).toFixed(2)}`, false, "#059669");
+          }
+
+          if (safeNum(safeInvoice.regularDiscountAmount) > 0) {
+            const discRate = safeInvoice.regularDiscountAppliedPercent || safeInvoice.regularDiscountRate;
+            const discLabel = discRate ? `VIP Discount (${discRate}%)` : "VIP Discount";
+            printRow(discLabel, `-Rs. ${safeNum(safeInvoice.regularDiscountAmount).toFixed(2)}`, true, "#059669");
+          }
+
+          if (safeInvoice.freebieItemGiven) {
+            printRow("Complimentary", `${safeInvoice.freebieItemGiven}`, true, "#2563EB");
+          }
+
+          if (safeNum(safeInvoice.taxTotal) > 0) {
+            printRow("GST / Tax", `Rs. ${safeNum(safeInvoice.taxTotal).toFixed(2)}`);
+          }
+
+          if (safeNum(safeInvoice.roundOff) !== 0) {
+            const rOff = safeNum(safeInvoice.roundOff);
+            printRow("Round Off", `Rs. ${rOff > 0 ? "+" : ""}${rOff.toFixed(2)}`);
+          }
+
+          doc.y += 2;
+          drawSolidLine(doc.y, theme.accentColor, 0.9);
+          doc.y += 5;
+
+          printRow("GRAND TOTAL", `Rs. ${grandVal.toFixed(2)}`, true, theme.accentColor, 10.5);
+
+          drawSolidLine(doc.y - 1, theme.accentColor, 0.9);
+          doc.y += 5;
+
+          const payStatus = (safeInvoice.paymentStatus || "PAID").toUpperCase();
+          printRow("Payment Mode", `${paymentMode} (${payStatus})`, true, paymentMode === "CREDIT" ? "#DC2626" : "#0F172A", 8);
+
+          if (paymentMode === "UPI/CASH") {
+            printRow(
+              "Split Breakdown",
+              `Cash: Rs.${safeNum(safeInvoice.cashAmount)} | UPI: Rs.${safeNum(safeInvoice.upiAmount)}`,
+              false,
+              "#334155",
+              7.8
+            );
+          }
+
+          if (totalSaved > 0) {
+            doc.y += 2;
+            doc
+              .fontSize(8)
+              .font(fontBold)
+              .fillColor("#059669")
+              .text(`You Saved Rs. ${totalSaved.toFixed(0)} on this bill!`, leftX, doc.y, {
+                width: contentWidth,
+                align: "center",
+              });
+          }
+
+          if (theme.styleId === "gst_detailed") {
+            doc.y += 14;
+            drawSolidLine(doc.y, "#334155", 0.5);
+            doc.y += 3;
+            doc
+              .fontSize(7.5)
+              .font(fontBold)
+              .fillColor("#334155")
+              .text("Authorised Signatory", leftX, doc.y, { width: contentWidth, align: "right" });
+          }
+
+          doc.y += sectionGap;
+          drawDivider(doc.y);
+          doc.y += sectionGap;
+        },
+        upiQr: () => {
+          if (!upiQrBuf) return;
+          doc
+            .fontSize(8.2)
+            .font(fontBold)
+            .fillColor(theme.accentColor)
+            .text("SCAN TO PAY VIA ANY UPI APP", leftX, doc.y, {
+              width: contentWidth,
+              align: "center",
+            });
+
+          doc.y += 3;
+          const qrSize = 94;
+          const qrX = leftX + (contentWidth - qrSize) / 2;
+          doc.image(upiQrBuf, qrX, doc.y, { width: qrSize, height: qrSize });
+          doc.y += qrSize + 4;
+
+          doc
+            .fontSize(7.5)
+            .font(fontBold)
+            .fillColor("#2563EB")
+            .text(`Amount: Rs. ${grandVal.toFixed(2)}`, leftX, doc.y, {
+              width: contentWidth,
+              align: "center",
+            });
+
+          doc
+            .fontSize(7)
+            .font(fontRegular)
+            .fillColor("#64748B")
+            .text(`UPI ID: ${upiId}`, leftX, doc.y + 1, {
+              width: contentWidth,
+              align: "center",
+            });
+
+          doc.y += sectionGap;
+          drawDivider(doc.y);
+          doc.y += sectionGap;
+        },
+        footer: () => {
+          const footerMsg = (
+            storeInfo.billFooterMessage ||
+            safeInvoice.billFooterMessage ||
+            "Thank you! Visit again."
+          ).trim();
+
+          doc
+            .fontSize(8.5)
+            .font(fontBold)
+            .fillColor(theme.accentColor)
+            .text(footerMsg, leftX, doc.y, {
+              width: contentWidth,
+              align: "center",
+            });
+
+          if (showMapLocation) {
+            const cleanMapUrl = storeMapLocation.startsWith("http")
+              ? storeMapLocation
+              : `https://${storeMapLocation}`;
+            doc.y += 4;
+            doc
+              .fontSize(7.5)
+              .font(fontBold)
+              .fillColor("#2563EB")
+              .text("Locate Us on Google Maps", leftX, doc.y, {
+                width: contentWidth,
+                align: "center",
+                link: cleanMapUrl,
+                underline: true,
+              });
+          }
+        },
+      };
+
+      const hiddenSet = new Set(theme.hiddenSections || []);
+      for (const secId of theme.sectionOrder) {
+        if (!hiddenSet.has(secId) && typeof renderSections[secId] === "function") {
+          renderSections[secId]();
+        }
       }
 
       doc.end();
