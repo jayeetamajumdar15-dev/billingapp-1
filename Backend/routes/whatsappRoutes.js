@@ -56,7 +56,15 @@ router.get("/status", async (req, res) => {
 router.post("/init", async (req, res) => {
   const userId = req.user?._id?.toString();
   const force = req.body?.force === true;
-  await initWhatsApp(force, userId, { cleanUnregistered: force });
+  const current = getWhatsAppStatus(userId);
+  const shouldReset = force && current.status !== "connected";
+  if (shouldReset && req.user?._id) {
+    await User.findByIdAndUpdate(req.user._id, {
+      whatsappLinked: false,
+      whatsappLinkedNumber: "",
+    }).catch(() => {});
+  }
+  await initWhatsApp(force, userId, { cleanUnregistered: force, resetAll: shouldReset || req.body?.reset === true });
   const status = await waitForWhatsAppQrOrReady(18000, userId);
   return res.status(200).json({ success: true, ...status });
 });

@@ -80,7 +80,9 @@ router.get("/status", (req, res) => {
 
 router.post("/whatsapp/init", async (req, res) => {
   const force = req.body?.force !== false;
-  await initWhatsApp(force, SYSTEM_SESSION_ID, { cleanUnregistered: force });
+  const current = getWhatsAppStatus(SYSTEM_SESSION_ID);
+  const shouldReset = force && current.status !== "connected";
+  await initWhatsApp(force, SYSTEM_SESSION_ID, { cleanUnregistered: force, resetAll: shouldReset || req.body?.reset === true });
   const status = await waitForWhatsAppQrOrReady(18000, SYSTEM_SESSION_ID);
   return res.status(200).json({ success: true, ...status });
 });

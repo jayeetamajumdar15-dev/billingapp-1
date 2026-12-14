@@ -546,11 +546,11 @@ export const initWhatsApp = async (forceRestart = false, userId = null, options 
         state.reconnectAttempts = 0;
         state.replacedAttempts = 0;
 
-        if (options.cleanUnregistered !== false && !isLocalRegistered(state)) {
-          await clearSessionFilesAndDb(state);
-        }
         if (options.resetAll) {
           state.wasEverConnected = false;
+          state.pairingPending = Boolean(options.keepPairingPending);
+          await clearSessionFilesAndDb(state);
+        } else if (options.cleanUnregistered !== false && !isLocalRegistered(state)) {
           await clearSessionFilesAndDb(state);
         }
       }
@@ -794,7 +794,7 @@ export const requestPairingCodeForNumber = async (phoneNumber, userId = null) =>
   await new Promise((r) => setTimeout(r, 400));
 
   state.pairingPending = true;
-  await initWhatsApp(true, state.userId, { resetAll: true });
+  await initWhatsApp(true, state.userId, { resetAll: true, keepPairingPending: true });
 
   let waitedMs = 0;
   while (
@@ -831,7 +831,12 @@ export const disconnectWhatsApp = async (autoRestart = false, userId = null) => 
   state.wasEverConnected = false;
   clearTimers(state);
   try {
-    if (state.sock) await state.sock.logout();
+    if (state.sock && isSocketAlive(state.sock)) {
+      await Promise.race([
+        state.sock.logout().catch(() => {}),
+        new Promise((r) => setTimeout(r, 2000)),
+      ]);
+    }
   } catch {}
   safelyCloseSocket(state);
 
