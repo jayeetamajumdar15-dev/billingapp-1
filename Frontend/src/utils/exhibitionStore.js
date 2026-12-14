@@ -114,6 +114,52 @@ export const mergeItemsWithExhibitionOverrides = async (items = []) => {
   });
 };
 
+export const syncPendingExhibitionOverrides = async (apiClient, serverItems = []) => {
+  if (!apiClient?.items?.update || !Array.isArray(serverItems) || !serverItems.length) return 0;
+  try {
+    const store = await readJsonStore(ITEM_OVERRIDES_KEY);
+    const serverMap = new Map(serverItems.map((it) => [String(it._id), it]));
+    let syncedCount = 0;
+    let changed = false;
+
+    for (const [itemId, override] of Object.entries(store)) {
+      if (!override || typeof override !== "object") continue;
+      const serverItem = serverMap.get(itemId);
+      if (!serverItem) continue;
+
+      const needsSync =
+        override.serverPending === true ||
+        (override.isExhibitionAvailable !== undefined &&
+          Boolean(serverItem.isExhibitionAvailable) !== Boolean(override.isExhibitionAvailable));
+
+      if (!needsSync) continue;
+
+      try {
+        const res = await apiClient.items.update(itemId, {
+          ...(override.isExhibitionAvailable !== undefined
+            ? { isExhibitionAvailable: Boolean(override.isExhibitionAvailable) }
+            : {}),
+          ...(override.exhibitionPrice !== undefined
+            ? { exhibitionPrice: override.exhibitionPrice }
+            : {}),
+        });
+        if (res?.success && res?.item && res.item.isExhibitionAvailable !== undefined) {
+          store[itemId] = { ...override, serverPending: false, syncedAt: Date.now() };
+          syncedCount++;
+          changed = true;
+        }
+      } catch {}
+    }
+
+    if (changed) {
+      await writeJsonStore(ITEM_OVERRIDES_KEY, store);
+    }
+    return syncedCount;
+  } catch {
+    return 0;
+  }
+};
+
 export const saveExhibitionInvoiceMode = async (invoiceId, saleMode, serverSupported = false) => {
   if (!invoiceId) return;
   const id = String(invoiceId);

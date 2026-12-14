@@ -455,7 +455,7 @@ export const api = {
     importPdfFile: (fileOrUri) => uploadPdfFile("/parties/import-pdf", fileOrUri),
   },
   items: {
-    getAll: (params = "") => request(`/items${params ? `?${params}` : ""}`),
+    getAll: (params = "", options = {}) => request(`/items${params ? `?${params}` : ""}`, options),
     getSalesSummary: () => request("/items/sales-summary"),
     getSalesStats: (id) => request(`/items/${id}/sales-stats`),
     getCategories: () => request("/items/categories"),

@@ -27,6 +27,7 @@ import { getCachedData, setCachedData, getMemoryCachedData } from "../utils/loca
 import {
   saveExhibitionItemOverride,
   mergeItemsWithExhibitionOverrides,
+  syncPendingExhibitionOverrides,
 } from "../utils/exhibitionStore";
 import {
   subscribeOfflineItemOps,
@@ -183,8 +184,9 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
       if (filterLowStock) queryParts.push("lowStock=true");
       const queryString = queryParts.join("&");
 
-      const res = await api.items.getAll(queryString);
+      const res = await api.items.getAll(queryString, { skipCache: true });
       if (res.success && Array.isArray(res.items)) {
+        syncPendingExhibitionOverrides(api, res.items).catch(() => {});
         const merged = await applyOfflineItemOpsToList(res.items);
         const withExhib = await mergeItemsWithExhibitionOverrides(merged);
         const sorted = sortItemsNaturally(withExhib);

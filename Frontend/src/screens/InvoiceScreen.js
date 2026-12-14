@@ -28,6 +28,7 @@ import {
   mergeItemsWithExhibitionOverrides,
   saveExhibitionItemOverride,
   saveExhibitionInvoiceMode,
+  syncPendingExhibitionOverrides,
 } from "../utils/exhibitionStore";
 import { CURRENT_APP_VERSION } from "../services/updateService";
 import { useResponsive } from "../utils/responsive";
@@ -327,9 +328,10 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, onOpenWhat
       setItems(mergedCached);
     }
 
-    api.items.getAll()
+    api.items.getAll("", { skipCache: true })
       .then(async (iRes) => {
         if (iRes && iRes.success && Array.isArray(iRes.items)) {
+          syncPendingExhibitionOverrides(api, iRes.items).catch(() => {});
           const mergedItems = await applyOfflineItemOpsToList(iRes.items);
           const withExhib = await mergeItemsWithExhibitionOverrides(mergedItems);
           const sorted = [...withExhib].sort((a, b) =>
