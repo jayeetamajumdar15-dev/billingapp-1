@@ -18,14 +18,6 @@ const PRESET_THEMES = {
     density: "balanced",
     headerTag: "CASH MEMO",
   },
-  elegant_cafe: {
-    accentColor: "#78350F",
-    headerStyle: "bordered",
-    fontStyle: "serif",
-    dividerStyle: "double",
-    density: "spacious",
-    headerTag: "BISTRO RECEIPT",
-  },
   gst_detailed: {
     accentColor: "#1E3A8A",
     headerStyle: "tinted",

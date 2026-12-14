@@ -21,14 +21,6 @@ export const THEME_PRESET_DEFAULTS = {
     density: "balanced",
     headerTag: "CASH MEMO",
   },
-  elegant_cafe: {
-    accentColor: "#78350F",
-    headerStyle: "bordered",
-    fontStyle: "serif",
-    dividerStyle: "double",
-    density: "spacious",
-    headerTag: "BISTRO RECEIPT",
-  },
   gst_detailed: {
     accentColor: "#1E3A8A",
     headerStyle: "tinted",
@@ -123,12 +115,6 @@ export const INVOICE_STYLES = [
     name: "Classic Monospace POS",
     description: "Traditional monospace font, dashed dividers & kitchen KOT",
     badge: "High Speed",
-  },
-  {
-    id: "elegant_cafe",
-    name: "Elegant Bistro & Cafe",
-    description: "Serif typography, double line dividers & luxury dining look",
-    badge: "Dine-In & Cafe",
   },
   {
     id: "gst_detailed",
