@@ -644,12 +644,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, onOpenWhat
         if (customerName === "Walk-in Customer" || !customerName.trim()) {
           setCustomerName(matched.name);
         }
-        if (matched.customDiscountPercent && !customDiscount) {
-          setCustomDiscount(matched.customDiscountPercent.toString());
-        }
-        if (matched.assignedFreebie && !customFreebie) {
-          setCustomFreebie(matched.assignedFreebie);
-        }
       }
     } else {
       setPhoneSuggestions([]);
@@ -702,7 +696,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, onOpenWhat
 
   const activeCustomer = selectedParty || matchedCustomer;
 
-  const appliedDiscountPercent = Number(customDiscount) || (activeCustomer?.customDiscountPercent || 0);
+  const appliedDiscountPercent = Math.max(0, Math.min(100, Number(customDiscount) || 0));
 
   const regularDiscountAmount = Math.round(
     (totalBeforeDiscount * appliedDiscountPercent) / 100
@@ -739,12 +733,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, onOpenWhat
       setMatchedCustomer(party);
       setCustomerName(party.name);
       setCustomerPhone(party.whatsappNumber || party.phone || "");
-      if (party.customDiscountPercent) {
-        setCustomDiscount(party.customDiscountPercent.toString());
-      }
-      if (party.assignedFreebie) {
-        setCustomFreebie(party.assignedFreebie);
-      }
     }
     setShowPartyModal(false);
   };
@@ -797,8 +785,8 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, onOpenWhat
       externalOrderId: externalOrderId.trim() || undefined,
       cashAmount: paymentMode === "UPI/CASH" ? Number(cashAmount) || 0 : undefined,
       upiAmount: paymentMode === "UPI/CASH" ? Number(upiAmount) || 0 : undefined,
-      customDiscountPercent: Number(customDiscount) || (activeCustomer?.customDiscountPercent || 0),
-      customFreebieItem: customFreebie.trim() || (activeCustomer?.assignedFreebie || ""),
+      customDiscountPercent: appliedDiscountPercent,
+      customFreebieItem: customFreebie.trim(),
       googleMapLocation: user?.googleMapLocation || billFormatOptions?.googleMapLocation || "",
       showGoogleMapOnBill:
         billFormatOptions?.showGoogleMapLocation !== undefined
@@ -1903,9 +1891,24 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, onOpenWhat
                     <TextInput
                       className="bg-gray-100 border border-gray-300 rounded-xl px-3 py-2 text-sm font-bold text-emerald-800"
                       placeholder="e.g. 10"
+                      placeholderTextColor="#64748B"
                       keyboardType="numeric"
+                      autoComplete="off"
+                      textContentType="none"
+                      importantForAutofill="no"
+                      maxLength={5}
                       value={customDiscount}
-                      onChangeText={setCustomDiscount}
+                      onChangeText={(txt) => {
+                        const clean = txt.replace(/[^0-9.]/g, "");
+                        if (!clean) {
+                          setCustomDiscount("");
+                          return;
+                        }
+                        const num = parseFloat(clean);
+                        if (!Number.isNaN(num) && num <= 100) {
+                          setCustomDiscount(clean);
+                        }
+                      }}
                     />
                   </View>
                   <View className="flex-1">
