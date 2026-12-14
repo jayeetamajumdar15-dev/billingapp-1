@@ -113,7 +113,7 @@ export async function shareBackendPdf(invoice, fileName = null) {
     }
     return { success: true, uri: downloadResult.uri };
   } catch (err) {
-    console.error("[PDF] Native share error:", err.message);
+    console.warn("[PDF] Native share notice:", err.message);
     try {
       const publicUrl = `${getApiBaseUrl().replace(/\/api$/, "")}/api/invoices/public/${invoiceId}/pdf`;
       Linking.openURL(publicUrl);
@@ -695,7 +695,7 @@ export async function shareBillAsPdf(invoice, storeInfo = {}, options = {}, mode
     }
     return { success: true, uri };
   } catch (err) {
-    console.error("shareBillAsPdf error:", err);
+    console.warn("shareBillAsPdf notice:", err?.message || err);
     return { success: false, error: err.message || "Failed to share receipt" };
   }
 }
@@ -733,7 +733,7 @@ export async function printBill(invoice, storeInfo = {}, options = {}, mode = "a
     await Print.printAsync({ html });
     return { success: true, method: "system" };
   } catch (err) {
-    console.error("printBill error:", err);
+    console.warn("printBill notice:", err?.message || err);
     return { success: false, error: err.message || "Failed to print receipt" };
   }
 }

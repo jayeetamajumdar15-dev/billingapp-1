@@ -22,7 +22,6 @@ import { initAllWhatsAppSessions } from "./services/whatsappService.js";
 import { startQueueWorker } from "./services/jobQueueService.js";
 import { getAwsMessagingStatus } from "./services/awsMessagingService.js";
 
-// Prevent unhandled errors from terminating the Node process
 process.on("uncaughtException", (err) => {
   console.error("[Fatal Error Caught]", err?.stack || err?.message || err);
 });
@@ -30,12 +29,11 @@ process.on("unhandledRejection", (reason) => {
   console.error("[Unhandled Promise Rejection]", reason?.stack || reason?.message || reason);
 });
 
-// Initial Database Connection
 connectDB().catch((err) => {
   console.warn("[Database Connection Warning]", err.message);
 });
 
-if (!process.env.VERCEL) {
+if (!process.env.VERCEL && process.env.MICROSERVICES_MODE !== "true" && process.env.DISABLE_EMBEDDED_WORKER !== "true") {
   initAllWhatsAppSessions().catch((err) => {
     console.warn("[WhatsApp Service Notice]", err.message);
   });
@@ -57,7 +55,6 @@ app.use(express.urlencoded({ extended: true, limit: "100mb" }));
 app.use(express.raw({ type: "application/pdf", limit: "100mb" }));
 app.use(cookieParser());
 
-// Root API Health & Identification
 app.get("/", (req, res) => {
   res.status(200).json({
     status: "online",
@@ -106,7 +103,6 @@ app.get("/api/app-version", (req, res) => {
   });
 });
 
-// Database Connection Middleware Guard
 app.use(async (req, res, next) => {
   try {
     await connectDB();
@@ -122,7 +118,6 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Primary Domain API Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/parties", partyRoutes);
 app.use("/api/items", itemRoutes);
@@ -134,7 +129,6 @@ app.use("/api/reports", reportRoutes);
 app.use("/api/tables", tableRoutes);
 app.use("/api/inventory", inventoryRoutes);
 
-// Global Error Handler
 app.use((err, req, res, next) => {
   console.error("[API Error Handler]", err.stack || err.message);
   res.status(err.status || 500).json({

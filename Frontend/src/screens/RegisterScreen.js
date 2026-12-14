@@ -14,12 +14,14 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { api, setAuthToken } from "../config/api";
 import { useResponsive } from "../utils/responsive";
+import { THEME } from "../config/theme";
 
 export default function RegisterScreen({ onNavigate, onRegisterSuccess }) {
   const { isWide } = useResponsive();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpInfoMsg, setOtpInfoMsg] = useState("");
@@ -99,13 +101,13 @@ export default function RegisterScreen({ onNavigate, onRegisterSuccess }) {
       style={{ flex: 1 }}
     >
       <ScrollView
-        style={{ flex: 1, backgroundColor: isWide ? "#F8FAFC" : "#FFFFFF" }}
+        style={{ flex: 1, backgroundColor: isWide ? "#F1F5F9" : "#FFFFFF" }}
         contentContainerStyle={{
           flexGrow: 1,
-          justifyContent: isWide ? "center" : "space-between",
+          justifyContent: isWide ? "center" : "flex-start",
           alignItems: "center",
-          paddingHorizontal: 24,
-          paddingTop: isWide ? 24 : 48,
+          paddingHorizontal: 20,
+          paddingTop: isWide ? 28 : 24,
           paddingBottom: 32,
         }}
         keyboardShouldPersistTaps="handled"
@@ -114,153 +116,268 @@ export default function RegisterScreen({ onNavigate, onRegisterSuccess }) {
         <View
           style={{
             width: "100%",
-            maxWidth: 480,
+            maxWidth: isWide ? 920 : 460,
             backgroundColor: "#FFFFFF",
-            borderRadius: isWide ? 24 : 0,
-            padding: isWide ? 32 : 0,
+            borderRadius: isWide ? 28 : 0,
+            overflow: isWide ? "hidden" : "visible",
+            flexDirection: isWide ? "row" : "column",
             borderWidth: isWide ? 1 : 0,
             borderColor: "#E2E8F0",
             shadowColor: isWide ? "#0F172A" : "transparent",
             shadowOpacity: isWide ? 0.08 : 0,
-            shadowRadius: isWide ? 24 : 0,
-            elevation: isWide ? 4 : 0,
+            shadowRadius: 28,
+            elevation: isWide ? 5 : 0,
           }}
         >
-          <View className="flex-row items-center justify-between mb-2">
-            <TouchableOpacity
-              onPress={() => (otpStep ? setOtpStep(false) : onNavigate("welcome"))}
-              className="w-10 h-10 rounded-full bg-gray-100 items-center justify-center"
+          {isWide && (
+            <View
+              style={{
+                flex: 0.9,
+                backgroundColor: "#0F172A",
+                padding: 34,
+                justifyContent: "space-between",
+              }}
             >
-              <Ionicons name="arrow-back" size={20} color="#374151" />
-            </TouchableOpacity>
-            <View className="w-10 h-10" />
-          </View>
+              <View>
+                <TouchableOpacity
+                  onPress={() => (otpStep ? setOtpStep(false) : onNavigate("welcome"))}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    alignSelf: "flex-start",
+                    backgroundColor: "rgba(255,255,255,0.08)",
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    marginBottom: 28,
+                  }}
+                >
+                  <Ionicons name="arrow-back" size={14} color="#E2E8F0" />
+                  <Text style={{ color: "#E2E8F0", fontSize: 11.5, fontWeight: "700", marginLeft: 6 }}>
+                    Back
+                  </Text>
+                </TouchableOpacity>
 
-          <View className="items-center mb-4">
-            <View className="w-14 h-14 rounded-2xl overflow-hidden bg-[#10353B] items-center justify-center shadow-md mb-2 border border-slate-200">
-              <Image
-                source={require("../../assets/bistromate_logo.png")}
-                style={{ width: 50, height: 50 }}
-                resizeMode="contain"
-              />
-            </View>
-            <Text className="text-2xl font-black text-slate-900 text-center tracking-tight">
-              {otpStep ? "Verify WhatsApp" : "Create Bistromate Account"}
-            </Text>
-            <Text className="text-xs text-gray-500 text-center mt-0.5 px-4">
-              {otpStep
-                ? otpInfoMsg || "Enter the 6-digit code sent to your WhatsApp number."
-                : "Setup your restaurant, billing & kitchen workspace in seconds"}
-            </Text>
-          </View>
-
-          {!otpStep ? (
-            <>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-600 mb-1">WhatsApp Mobile Number</Text>
-                <TextInput
-                  className="w-full bg-blue-50/50 border border-blue-200 rounded-xl px-4 py-3 text-sm text-gray-900"
-                  placeholder="10-digit WhatsApp number"
-                  placeholderTextColor="#9CA3AF"
-                  value={phone}
-                  onChangeText={setPhone}
-                  keyboardType="phone-pad"
-                  maxLength={13}
-                />
-              </View>
-
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-600 mb-1">Password (min 6 characters)</Text>
-                <TextInput
-                  className="w-full bg-blue-50/50 border border-blue-200 rounded-xl px-4 py-3 text-sm text-gray-900"
-                  placeholder="Enter password"
-                  placeholderTextColor="#9CA3AF"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
-                />
-              </View>
-
-              <View className="mb-6">
-                <Text className="text-xs font-bold text-gray-600 mb-1">Confirm Password</Text>
-                <TextInput
-                  className="w-full bg-blue-50/50 border border-blue-200 rounded-xl px-4 py-3 text-sm text-gray-900"
-                  placeholder="Confirm password"
-                  placeholderTextColor="#9CA3AF"
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry
-                />
-              </View>
-
-              <TouchableOpacity
-                onPress={handleRequestRegisterOtp}
-                disabled={loading}
-                activeOpacity={0.8}
-                className="w-full bg-blue-600 py-4 rounded-xl items-center shadow-md shadow-blue-500/30"
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text className="text-white font-bold text-base">Get WhatsApp OTP</Text>
-                )}
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <View className="mb-4">
-                <View className="flex-row justify-between items-center mb-1.5">
-                  <Text className="text-xs font-bold text-gray-600">6-Digit Verification OTP</Text>
-                  <TouchableOpacity onPress={handleRequestRegisterOtp} disabled={loading}>
-                    <Text className="text-xs font-bold text-blue-600">Resend OTP</Text>
-                  </TouchableOpacity>
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 20 }}>
+                  <View
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 14,
+                      backgroundColor: "#10353B",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginRight: 12,
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.18)",
+                    }}
+                  >
+                    <Image
+                      source={require("../../assets/bistromate_logo.png")}
+                      style={{ width: 40, height: 40 }}
+                      resizeMode="contain"
+                    />
+                  </View>
+                  <View>
+                    <Text style={{ color: "#FFFFFF", fontSize: 20, fontWeight: "900" }}>
+                      Bistromate
+                    </Text>
+                    <Text style={{ color: "#93C5FD", fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1.2 }}>
+                      Store Onboarding
+                    </Text>
+                  </View>
                 </View>
-                <TextInput
-                  className="w-full bg-blue-50/50 border border-blue-200 rounded-xl px-4 py-3 text-base text-gray-900 tracking-widest text-center font-extrabold"
-                  placeholder="000000"
-                  placeholderTextColor="#9CA3AF"
-                  value={otpCode}
-                  onChangeText={setOtpCode}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                />
+
+                <Text style={{ color: "#FFFFFF", fontSize: 24, fontWeight: "900", lineHeight: 30, marginBottom: 10 }}>
+                  Launch your store workspace in 60 seconds.
+                </Text>
+                <Text style={{ color: "#94A3B8", fontSize: 13, lineHeight: 19, marginBottom: 20 }}>
+                  Verify your WhatsApp number once and start creating thermal bills, floor tables, and customer offers.
+                </Text>
+
+                <View style={{ gap: 10 }}>
+                  {[
+                    "Instant 2-inch & 3-inch thermal receipts",
+                    "Dynamic UPI QR code on every bill",
+                    "55+ daily, GST, and customer PDF reports",
+                  ].map((item) => (
+                    <View key={item} style={{ flexDirection: "row", alignItems: "center" }}>
+                      <Ionicons name="checkmark-circle" size={16} color="#34D399" />
+                      <Text style={{ color: "#E2E8F0", fontSize: 12, fontWeight: "600", marginLeft: 8 }}>
+                        {item}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               </View>
 
-              <TouchableOpacity
-                onPress={handleRegister}
-                disabled={loading}
-                activeOpacity={0.8}
-                className="w-full bg-emerald-600 py-4 rounded-xl items-center shadow-md"
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text className="text-white font-bold text-base">Confirm OTP & Create Account</Text>
-                )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => setOtpStep(false)}
-                className="items-center mt-4"
-              >
-                <Text className="text-xs font-semibold text-blue-600">Edit WhatsApp number</Text>
-              </TouchableOpacity>
-            </>
+              <Text style={{ color: "#64748B", fontSize: 11 }}>
+                Each store can also link its own 24/7 WhatsApp inside Settings.
+              </Text>
+            </View>
           )}
 
-          <TouchableOpacity
-            onPress={() => onNavigate("login")}
-            className="items-center mt-5"
-          >
-            <Text className="text-xs font-semibold text-gray-600">
-              Already have an account
-            </Text>
-          </TouchableOpacity>
+          <View style={{ flex: 1.1, padding: isWide ? 36 : 0 }}>
+            {!isWide && (
+              <View className="flex-row items-center justify-between mb-4">
+                <TouchableOpacity
+                  onPress={() => (otpStep ? setOtpStep(false) : onNavigate("welcome"))}
+                  className="w-10 h-10 rounded-xl bg-slate-100 items-center justify-center"
+                >
+                  <Ionicons name="arrow-back" size={20} color="#334155" />
+                </TouchableOpacity>
+                <View className="bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+                  <Text className="text-[10px] font-extrabold text-blue-700 uppercase">
+                    {otpStep ? "Step 2 of 2" : "Step 1 of 2"}
+                  </Text>
+                </View>
+              </View>
+            )}
 
-          <View className="items-center mt-5 pb-2">
-            <Text className="text-[11px] text-gray-400 text-center">
-              Each store can link its own WhatsApp in Settings; OTPs come from official Bistromate support.
-            </Text>
+            <View className={isWide ? "mb-5" : "items-center mb-5"}>
+              {!isWide && (
+                <View className="w-16 h-16 rounded-2xl overflow-hidden bg-[#10353B] items-center justify-center shadow-sm mb-3 border border-slate-200">
+                  <Image
+                    source={require("../../assets/bistromate_logo.png")}
+                    style={{ width: 52, height: 52 }}
+                    resizeMode="contain"
+                  />
+                </View>
+              )}
+              <View className={`flex-row items-center gap-2 mb-2 ${isWide ? "" : "justify-center"}`}>
+                <View className={`h-1.5 w-10 rounded-full ${!otpStep ? "bg-blue-600" : "bg-emerald-500"}`} />
+                <View className={`h-1.5 w-10 rounded-full ${otpStep ? "bg-blue-600" : "bg-slate-200"}`} />
+              </View>
+              <Text className={`text-2xl font-black text-slate-900 tracking-tight ${isWide ? "text-left" : "text-center"}`}>
+                {otpStep ? "Verify WhatsApp OTP" : "Create Store Account"}
+              </Text>
+              <Text className={`text-xs font-medium text-slate-500 mt-1 ${isWide ? "text-left" : "text-center"}`}>
+                {otpStep
+                  ? otpInfoMsg || "Enter the 6-digit code sent to your WhatsApp number."
+                  : "Set up your restaurant, billing & kitchen workspace"}
+              </Text>
+            </View>
+
+            {!otpStep ? (
+              <>
+                <View className="mb-3.5">
+                  <Text className="text-xs font-bold text-slate-700 mb-1.5">WhatsApp Mobile Number</Text>
+                  <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-xl px-3.5">
+                    <Ionicons name="logo-whatsapp" size={17} color={THEME.success} />
+                    <TextInput
+                      className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
+                      placeholder="10-digit WhatsApp number"
+                      placeholderTextColor="#94A3B8"
+                      value={phone}
+                      onChangeText={setPhone}
+                      keyboardType="phone-pad"
+                      maxLength={13}
+                    />
+                  </View>
+                </View>
+
+                <View className="mb-3.5">
+                  <Text className="text-xs font-bold text-slate-700 mb-1.5">Password (min 6 characters)</Text>
+                  <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-xl px-3.5">
+                    <Ionicons name="lock-closed-outline" size={17} color="#64748B" />
+                    <TextInput
+                      className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
+                      placeholder="Enter password"
+                      placeholderTextColor="#94A3B8"
+                      value={password}
+                      onChangeText={setPassword}
+                      secureTextEntry={!showPassword}
+                    />
+                    <TouchableOpacity onPress={() => setShowPassword(!showPassword)} className="p-1.5">
+                      <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={18} color="#64748B" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View className="mb-5">
+                  <Text className="text-xs font-bold text-slate-700 mb-1.5">Confirm Password</Text>
+                  <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-xl px-3.5">
+                    <Ionicons name="shield-checkmark-outline" size={17} color="#64748B" />
+                    <TextInput
+                      className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
+                      placeholder="Confirm password"
+                      placeholderTextColor="#94A3B8"
+                      value={confirmPassword}
+                      onChangeText={setConfirmPassword}
+                      secureTextEntry={!showPassword}
+                    />
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  onPress={handleRequestRegisterOtp}
+                  disabled={loading}
+                  activeOpacity={0.85}
+                  className="w-full bg-blue-600 py-3.5 rounded-xl items-center shadow-sm flex-row justify-center"
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Text className="text-white font-extrabold text-sm">Get WhatsApp OTP</Text>
+                      <Ionicons name="arrow-forward" size={16} color="#FFFFFF" style={{ marginLeft: 6 }} />
+                    </>
+                  )}
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <View className="mb-5">
+                  <View className="flex-row justify-between items-center mb-1.5">
+                    <Text className="text-xs font-bold text-slate-700">6-Digit Verification OTP</Text>
+                    <TouchableOpacity onPress={handleRequestRegisterOtp} disabled={loading}>
+                      <Text className="text-xs font-extrabold text-blue-600">Resend OTP</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TextInput
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-lg text-slate-900 tracking-widest text-center font-black"
+                    placeholder="000000"
+                    placeholderTextColor="#94A3B8"
+                    value={otpCode}
+                    onChangeText={setOtpCode}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  onPress={handleRegister}
+                  disabled={loading}
+                  activeOpacity={0.85}
+                  className="w-full bg-emerald-600 py-3.5 rounded-xl items-center shadow-sm flex-row justify-center"
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                      <Text className="text-white font-extrabold text-sm ml-2">Confirm OTP & Create Account</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setOtpStep(false)}
+                  className="items-center mt-4"
+                >
+                  <Text className="text-xs font-bold text-blue-600">Edit WhatsApp number</Text>
+                </TouchableOpacity>
+              </>
+            )}
+
+            <TouchableOpacity
+              onPress={() => onNavigate("login")}
+              className="items-center mt-5"
+            >
+              <Text className="text-xs font-semibold text-slate-600">
+                Already have an account? <Text className="text-blue-600 font-extrabold">Sign in</Text>
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>

@@ -5,6 +5,7 @@ import Item from "../models/Item.js";
 import Party from "../models/Party.js";
 import Table from "../models/Table.js";
 import Area from "../models/Area.js";
+import { enrichPartiesWithInvoiceStats } from "./partyStatsService.js";
 
 export const REPORT_CATEGORIES = [
   { id: "all", label: "All Reports", icon: "apps-outline", count: 55 },
@@ -18,7 +19,6 @@ export const REPORT_CATEGORIES = [
 ];
 
 export const REPORTS_CATALOG = [
-  // ─── 1. SALES & REVENUE (10) ──────────────────────────────────────────
   {
     id: "daily_sales_summary",
     category: "sales",
@@ -155,7 +155,6 @@ export const REPORTS_CATALOG = [
     ],
   },
 
-  // ─── 2. DINE-IN, TABLES & SEATING (8) ──────────────────────────────────
   {
     id: "table_turnaround_time",
     category: "tables",
@@ -264,7 +263,6 @@ export const REPORTS_CATALOG = [
     ],
   },
 
-  // ─── 3. SWIGGY, ZOMATO & AGGREGATORS (6) ──────────────────────────────
   {
     id: "swiggy_sales",
     category: "aggregators",
@@ -345,7 +343,6 @@ export const REPORTS_CATALOG = [
     ],
   },
 
-  // ─── 4. INVENTORY, STOCK & FOOD COST (10) ──────────────────────────────
   {
     id: "stock_on_hand_valuation",
     category: "inventory",
@@ -482,7 +479,6 @@ export const REPORTS_CATALOG = [
     ],
   },
 
-  // ─── 5. CUSTOMERS, CRM & LOYALTY (8) ──────────────────────────────────
   {
     id: "top_spending_customers",
     category: "crm",
@@ -591,7 +587,6 @@ export const REPORTS_CATALOG = [
     ],
   },
 
-  // ─── 6. KITCHEN, KOT & OPERATIONS (8) ──────────────────────────────────
   {
     id: "daily_kot_volume",
     category: "kitchen",
@@ -696,7 +691,6 @@ export const REPORTS_CATALOG = [
     ],
   },
 
-  // ─── 7. FINANCIAL, TAX & EXECUTIVES (5) ────────────────────────────────
   {
     id: "gstr1_sales_register",
     category: "financial",
@@ -766,7 +760,6 @@ export const REPORTS_CATALOG = [
   },
 ];
 
-// Helper to resolve start & end dates
 export function resolveDateRange(query = {}) {
   let { startDate, endDate, period } = query;
   const now = new Date();
@@ -799,9 +792,6 @@ export function resolveDateRange(query = {}) {
   return { startDate, endDate };
 }
 
-/**
- * Execute any report by its ID and return formatted summary & data rows
- */
 export async function executeReport(reportId, userId, query = {}) {
   const meta = REPORTS_CATALOG.find((r) => r.id === reportId);
   if (!meta) {
@@ -819,13 +809,17 @@ export async function executeReport(reportId, userId, query = {}) {
     ],
   };
 
+  const rawSaleMode = String(query.saleMode || "").trim().toUpperCase();
+  if (rawSaleMode === "EXHIBITION") {
+    invoiceMatch.saleMode = "EXHIBITION";
+  } else if (rawSaleMode === "SHOP") {
+    invoiceMatch.saleMode = { $ne: "EXHIBITION" };
+  }
+
   let summary = [];
   let rows = [];
 
   switch (reportId) {
-    // ─────────────────────────────────────────────────────────────────────────
-    // 1. SALES
-    // ─────────────────────────────────────────────────────────────────────────
     case "daily_sales_summary": {
       const invoices = await Invoice.find(invoiceMatch).lean();
       let totalSales = 0, totalDisc = 0, totalTax = 0;
@@ -1086,7 +1080,6 @@ export async function executeReport(reportId, userId, query = {}) {
     }
 
     case "cancelled_void_bills": {
-      // Invoices that were marked cancelled or void
       const invoices = await Invoice.find({
         userId: userObjectId,
         paymentStatus: { $in: ["CANCELLED", "VOID", "DELETED"] },
@@ -1162,9 +1155,6 @@ export async function executeReport(reportId, userId, query = {}) {
       break;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // 2. DINE-IN, TABLES & SEATING
-    // ─────────────────────────────────────────────────────────────────────────
     case "table_turnaround_time": {
       const invoices = await Invoice.find({
         ...invoiceMatch,
@@ -1176,7 +1166,6 @@ export async function executeReport(reportId, userId, query = {}) {
         const t = inv.tableName;
         if (!tableMap[t]) tableMap[t] = { tableNo: t, area: inv.areaName || "Dine-in", orders: 0, totalMin: 0 };
         tableMap[t].orders += 1;
-        // Simulated estimate based on pax and cart size (35-55 mins standard)
         const mins = 35 + ((inv.items?.length || 2) * 4) + (Number(inv.pax || 2) * 3);
         tableMap[t].totalMin += mins;
       });
@@ -1389,9 +1378,6 @@ export async function executeReport(reportId, userId, query = {}) {
       break;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // 3. SWIGGY, ZOMATO & AGGREGATORS
-    // ─────────────────────────────────────────────────────────────────────────
     case "swiggy_sales": {
       const invoices = await Invoice.find({
         ...invoiceMatch,
@@ -1548,9 +1534,6 @@ export async function executeReport(reportId, userId, query = {}) {
       break;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // 4. INVENTORY, STOCK & FOOD COST
-    // ─────────────────────────────────────────────────────────────────────────
     case "stock_on_hand_valuation": {
       const items = await Item.find({ userId: userObjectId }).sort({ name: 1 }).lean();
       let totalStockVal = 0, totalUnits = 0;
@@ -1757,35 +1740,43 @@ export async function executeReport(reportId, userId, query = {}) {
       break;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // 5. CUSTOMERS, CRM & LOYALTY
-    // ─────────────────────────────────────────────────────────────────────────
     case "top_spending_customers": {
-      const parties = await Party.find({ userId: userObjectId }).sort({ totalPurchases: -1 }).limit(50).lean();
-      rows = parties.map((p, idx) => ({
+      const rawParties = await Party.find({ userId: userObjectId }).lean();
+      const enriched = await enrichPartiesWithInvoiceStats(userObjectId, rawParties);
+      const sorted = enriched
+        .sort((a, b) => (Number(b.totalSpent) || 0) - (Number(a.totalSpent) || 0) || (Number(b.visitCount) || 0) - (Number(a.visitCount) || 0))
+        .slice(0, 50);
+
+      rows = sorted.map((p, idx) => ({
         rank: `#${idx + 1}`,
         name: p.name || "Customer",
-        phone: p.phone || p.whatsappNumber || "--",
-        visits: p.visitCount || p.totalOrders || 1,
-        totalSpend: Math.round(Number(p.totalPurchases || 0)),
+        phone: p.phone && p.phone !== "0000000000" ? p.phone : (p.whatsappNumber && p.whatsappNumber !== "0000000000" ? p.whatsappNumber : "--"),
+        visits: Math.max(0, Number(p.visitCount ?? 0) || 0),
+        totalSpend: Math.round((Number(p.totalSpent ?? 0) || 0) * 100) / 100,
       }));
 
       const topSpend = rows.reduce((s, r) => s + r.totalSpend, 0);
+      const vipCount = sorted.filter((p) => p.isRegular || (Number(p.visitCount) || 0) >= 3).length;
       summary = [
         { label: "Top Spenders Lifetime", value: `Rs. ${topSpend.toLocaleString("en-IN")}`, color: "#059669" },
-        { label: "VIP Patrons", value: `${parties.length}`, color: "#2563EB" },
+        { label: "VIP Patrons", value: `${vipCount}`, color: "#2563EB" },
       ];
       break;
     }
 
     case "most_frequent_diners": {
-      const parties = await Party.find({ userId: userObjectId }).sort({ visitCount: -1 }).limit(50).lean();
-      rows = parties.map((p, idx) => ({
+      const rawParties = await Party.find({ userId: userObjectId }).lean();
+      const enriched = await enrichPartiesWithInvoiceStats(userObjectId, rawParties);
+      const sorted = enriched
+        .sort((a, b) => (Number(b.visitCount) || 0) - (Number(a.visitCount) || 0) || (Number(b.totalSpent) || 0) - (Number(a.totalSpent) || 0))
+        .slice(0, 50);
+
+      rows = sorted.map((p, idx) => ({
         rank: `#${idx + 1}`,
         name: p.name || "Guest",
-        phone: p.phone || p.whatsappNumber || "--",
-        visits: p.visitCount || 1,
-        lastVisit: p.lastVisitAt ? new Date(p.lastVisitAt).toLocaleDateString("en-IN") : "Recent",
+        phone: p.phone && p.phone !== "0000000000" ? p.phone : (p.whatsappNumber && p.whatsappNumber !== "0000000000" ? p.whatsappNumber : "--"),
+        visits: Math.max(0, Number(p.visitCount ?? 0) || 0),
+        lastVisit: p.lastVisitDate ? new Date(p.lastVisitDate).toLocaleDateString("en-IN") : "--",
       }));
 
       summary = [
@@ -1796,33 +1787,35 @@ export async function executeReport(reportId, userId, query = {}) {
     }
 
     case "outstanding_due_ledger": {
-      const parties = await Party.find({
+      const rawParties = await Party.find({
         userId: userObjectId,
-        dueBalance: { $gt: 0 },
-      }).sort({ dueBalance: -1 }).lean();
+        balance: { $gt: 0 },
+      }).sort({ balance: -1 }).lean();
+      const enriched = await enrichPartiesWithInvoiceStats(userObjectId, rawParties);
 
-      rows = parties.map((p) => ({
-        name: p.name,
-        phone: p.phone || "--",
-        totalBills: p.totalOrders || 1,
-        dueBalance: Math.round(Number(p.dueBalance || 0)),
+      rows = enriched.map((p) => ({
+        name: p.name || "Customer",
+        phone: p.phone && p.phone !== "0000000000" ? p.phone : (p.whatsappNumber && p.whatsappNumber !== "0000000000" ? p.whatsappNumber : "--"),
+        totalBills: Math.max(0, Number(p.visitCount ?? 0) || 0),
+        dueBalance: Math.round((Number(p.balance ?? 0) || 0) * 100) / 100,
       }));
 
       const totalDue = rows.reduce((s, r) => s + r.dueBalance, 0);
       summary = [
         { label: "Total Receivables / Due", value: `Rs. ${totalDue.toLocaleString("en-IN")}`, color: "#DC2626" },
-        { label: "Accounts Pending", value: `${parties.length}`, color: "#EF4444" },
+        { label: "Accounts Pending", value: `${enriched.length}`, color: "#EF4444" },
       ];
       break;
     }
 
     case "new_vs_repeat_diners": {
-      const parties = await Party.find({ userId: userObjectId }).lean();
-      const repeat = parties.filter((p) => (p.visitCount || 1) > 1);
-      const newDiners = parties.filter((p) => (p.visitCount || 1) <= 1);
+      const rawParties = await Party.find({ userId: userObjectId }).lean();
+      const parties = await enrichPartiesWithInvoiceStats(userObjectId, rawParties);
+      const repeat = parties.filter((p) => (Number(p.visitCount) || 0) > 1);
+      const newDiners = parties.filter((p) => (Number(p.visitCount) || 0) <= 1);
 
-      const repeatSpend = repeat.reduce((s, p) => s + Number(p.totalPurchases || 0), 0);
-      const newSpend = newDiners.reduce((s, p) => s + Number(p.totalPurchases || 0), 0);
+      const repeatSpend = repeat.reduce((s, p) => s + (Number(p.totalSpent) || 0), 0);
+      const newSpend = newDiners.reduce((s, p) => s + (Number(p.totalSpent) || 0), 0);
       const totalCount = parties.length || 1;
 
       rows = [
@@ -1838,44 +1831,81 @@ export async function executeReport(reportId, userId, query = {}) {
     }
 
     case "vip_discount_audit": {
-      const parties = await Party.find({
-        userId: userObjectId,
-        customDiscountPercent: { $gt: 0 },
-      }).sort({ customDiscountPercent: -1 }).lean();
+      const [rawParties, discountedInvoices] = await Promise.all([
+        Party.find({ userId: userObjectId }).lean(),
+        Invoice.find({
+          ...invoiceMatch,
+          $or: [{ discountTotal: { $gt: 0 } }, { regularDiscountAmount: { $gt: 0 } }],
+        }).select("partyId partyName partyPhone discountTotal regularDiscountAmount").lean(),
+      ]);
+      const enriched = await enrichPartiesWithInvoiceStats(userObjectId, rawParties);
+      const partySavingsMap = new Map();
 
-      rows = parties.map((p) => {
-        const spend = Number(p.totalPurchases || 0);
-        const rate = Number(p.customDiscountPercent || 0);
-        const saved = Math.round((spend * rate) / 100);
-        return {
-          customer: p.name,
-          phone: p.phone || "--",
-          orders: p.visitCount || 1,
-          savings: saved,
+      for (const inv of discountedInvoices) {
+        const key = inv.partyId ? String(inv.partyId) : (inv.partyPhone || inv.partyName || "Walk-in");
+        const cur = partySavingsMap.get(key) || {
+          customer: inv.partyName || "Customer",
+          phone: inv.partyPhone || "--",
+          orders: 0,
+          savings: 0,
         };
-      });
+        cur.orders += 1;
+        cur.savings += Number(inv.discountTotal || inv.regularDiscountAmount || 0);
+        partySavingsMap.set(key, cur);
+      }
+
+      for (const p of enriched) {
+        if ((Number(p.customDiscountPercent) || 0) <= 0) continue;
+        const pid = String(p._id);
+        if (!partySavingsMap.has(pid)) {
+          const spend = Number(p.totalSpent || 0);
+          const rate = Number(p.customDiscountPercent || 0);
+          partySavingsMap.set(pid, {
+            customer: p.name || "Customer",
+            phone: p.phone && p.phone !== "0000000000" ? p.phone : "--",
+            orders: Math.max(0, Number(p.visitCount ?? 0) || 0),
+            savings: Math.round((spend * rate) / 100),
+          });
+        }
+      }
+
+      rows = Array.from(partySavingsMap.values())
+        .sort((a, b) => b.savings - a.savings)
+        .map((r) => ({ ...r, savings: Math.round(r.savings * 100) / 100 }));
 
       const totalSaved = rows.reduce((s, r) => s + r.savings, 0);
       summary = [
         { label: "VIP Savings Total", value: `Rs. ${totalSaved.toLocaleString("en-IN")}`, color: "#059669" },
-        { label: "Enrolled VIPs", value: `${parties.length}`, color: "#7C3AED" },
+        { label: "Discounted Accounts", value: `${rows.length}`, color: "#7C3AED" },
       ];
       break;
     }
 
     case "dormant_at_risk_diners": {
-      const parties = await Party.find({ userId: userObjectId }).lean();
+      const rawParties = await Party.find({ userId: userObjectId }).lean();
+      const parties = await enrichPartiesWithInvoiceStats(userObjectId, rawParties);
+      const nowMs = Date.now();
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+
       rows = parties
-        .filter((p) => (p.visitCount || 0) >= 2)
-        .map((p) => ({
-          name: p.name,
-          phone: p.phone || "--",
-          pastVisits: p.visitCount,
-          lastSeen: "35+ days",
-        }));
+        .filter((p) => {
+          if ((Number(p.visitCount) || 0) < 2) return false;
+          if (!p.lastVisitDate) return false;
+          const diff = nowMs - new Date(p.lastVisitDate).getTime();
+          return diff >= thirtyDaysMs;
+        })
+        .map((p) => {
+          const daysAgo = Math.floor((nowMs - new Date(p.lastVisitDate).getTime()) / (24 * 60 * 60 * 1000));
+          return {
+            name: p.name || "Customer",
+            phone: p.phone && p.phone !== "0000000000" ? p.phone : "--",
+            pastVisits: Math.max(0, Number(p.visitCount ?? 0) || 0),
+            lastSeen: `${daysAgo} days ago`,
+          };
+        });
 
       summary = [
-        { label: "At-Risk Regulars", value: `${rows.length}`, color: "#F59E0B" },
+        { label: "At-Risk Regulars (30+ Days)", value: `${rows.length}`, color: "#F59E0B" },
       ];
       break;
     }
@@ -1890,11 +1920,11 @@ export async function executeReport(reportId, userId, query = {}) {
         billNo: `#${inv.invoiceNumber}`,
         customer: inv.partyName || "Walk-in",
         phone: inv.partyPhone,
-        status: inv.whatsappSent ? "✅ Delivered" : "📱 Sent / Link",
+        status: inv.whatsappSent ? "Delivered" : "Link Ready",
       }));
 
       summary = [
-        { label: "Digital Bills Delivered", value: `${rows.length}`, color: "#059669" },
+        { label: "Digital Bills Logged", value: `${rows.length}`, color: "#059669" },
       ];
       break;
     }
@@ -1908,7 +1938,7 @@ export async function executeReport(reportId, userId, query = {}) {
       rows = invoices.map((inv) => ({
         billNo: `#${inv.invoiceNumber}`,
         partyName: inv.partyName || "Banquet / Group",
-        pax: inv.pax || 8,
+        pax: inv.pax || 1,
         date: new Date(inv.invoiceDate || inv.createdAt).toLocaleDateString("en-IN"),
         total: Number(inv.grandTotal || 0),
       }));
@@ -1921,9 +1951,6 @@ export async function executeReport(reportId, userId, query = {}) {
       break;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // 6. KITCHEN, KOT & OPERATIONS
-    // ─────────────────────────────────────────────────────────────────────────
     case "daily_kot_volume": {
       const invoices = await Invoice.find(invoiceMatch).lean();
       let totalDishes = 0;
@@ -2080,9 +2107,6 @@ export async function executeReport(reportId, userId, query = {}) {
       break;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // 7. FINANCIAL, TAX & EXECUTIVES
-    // ─────────────────────────────────────────────────────────────────────────
     case "gstr1_sales_register": {
       const invoices = await Invoice.find(invoiceMatch).sort({ createdAt: -1 }).limit(50).lean();
       rows = invoices.map((inv) => {
@@ -2206,29 +2230,22 @@ export async function executeReport(reportId, userId, query = {}) {
   };
 }
 
-/**
- * Universal CSV Generator for any report
- */
 export function generateUniversalReportCsv(reportMeta, resultData) {
   const { columns, rows, summary } = resultData;
   const lines = [];
 
-  // Title header
   lines.push(`"${reportMeta.title.replace(/"/g, '""')}"`);
   lines.push(`"Category: ${reportMeta.category.toUpperCase()}"`);
   lines.push(`"Generated On: ${new Date().toLocaleString("en-IN")}"`);
   lines.push("");
 
-  // Summary KPIs
   if (summary && summary.length > 0) {
     lines.push(summary.map((s) => `"${s.label}: ${s.value}"`).join(","));
     lines.push("");
   }
 
-  // Column Headers
   lines.push(columns.map((c) => `"${c.label.replace(/"/g, '""')}"`).join(","));
 
-  // Rows
   rows.forEach((row) => {
     const rowValues = columns.map((col) => {
       const val = row[col.key];
@@ -2241,16 +2258,14 @@ export function generateUniversalReportCsv(reportMeta, resultData) {
   return lines.join("\r\n");
 }
 
-/**
- * Universal PDF Generator for any report
- */
 export function generateUniversalReportPdf(reportMeta, resultData, storeInfo = {}) {
   return new Promise((resolve, reject) => {
     try {
       const doc = new PDFDocument({
         size: "A4",
         autoFirstPage: true,
-        margins: { top: 28, bottom: 28, left: 28, right: 28 },
+        bufferPages: true,
+        margins: { top: 28, bottom: 24, left: 28, right: 28 },
       });
 
       const chunks = [];
@@ -2258,107 +2273,180 @@ export function generateUniversalReportPdf(reportMeta, resultData, storeInfo = {
       doc.on("end", () => resolve(Buffer.concat(chunks)));
       doc.on("error", (err) => reject(err));
 
-      const storeName = storeInfo.businessName || "Bistromate";
-      const storePhone = storeInfo.phone || storeInfo.whatsappNumber || "";
-      const storeFssai = storeInfo.fssaiNumber || "";
-      const storeGstin = storeInfo.gstin || "";
-      const { columns, rows, summary } = resultData;
+      const sanitizePdfText = (val, fallback = "--") => {
+        if (val === undefined || val === null) return fallback;
+        const replaced = String(val)
+          .replace(/✅/g, "[OK] ")
+          .replace(/📱/g, "")
+          .replace(/⭐/g, "*")
+          .replace(/🔥/g, "[Peak] ")
+          .replace(/⚡/g, "[Mod] ")
+          .replace(/☕/g, "")
+          .replace(/⚠️/g, "[!] ")
+          .replace(/[^\x20-\x7E\u00A0-\u00FF]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        return replaced || fallback;
+      };
+
+      const storeName = sanitizePdfText(storeInfo.businessName, "Bistromate");
+      const storePhone = sanitizePdfText(storeInfo.phone || storeInfo.whatsappNumber, "");
+      const storeFssai = sanitizePdfText(storeInfo.fssaiNumber, "");
+      const storeGstin = sanitizePdfText(storeInfo.gstin, "");
+      const { columns = [], rows = [], summary = [] } = resultData;
 
       const pageWidth = 539;
       const leftX = 28;
 
-      // 1. Header Banner
       doc.rect(leftX, 28, pageWidth, 56).fill("#1E3A8A");
       doc.fontSize(15).font("Helvetica-Bold").fillColor("#FFFFFF")
-        .text(storeName.toUpperCase(), leftX + 14, 38);
+        .text(storeName.toUpperCase(), leftX + 14, 38, {
+          width: pageWidth - 165,
+          lineBreak: false,
+          ellipsis: true,
+        });
 
       const subtext = [
-        reportMeta.title,
-        storePhone ? `Phone: +91 ${storePhone}` : null,
+        sanitizePdfText(reportMeta.title, "Report"),
+        storePhone ? `Ph: ${storePhone}` : null,
         storeFssai ? `FSSAI: ${storeFssai}` : null,
         storeGstin ? `GSTIN: ${storeGstin}` : null,
       ].filter(Boolean).join("  |  ");
 
       doc.fontSize(8.5).font("Helvetica").fillColor("#BFDBFE")
-        .text(subtext, leftX + 14, 58, { width: pageWidth - 160 });
+        .text(subtext, leftX + 14, 59, {
+          width: pageWidth - 165,
+          lineBreak: false,
+          ellipsis: true,
+        });
 
       doc.fontSize(8.5).font("Helvetica-Bold").fillColor("#FFFFFF")
-        .text(`Date: ${new Date().toLocaleDateString("en-IN")}`, leftX + pageWidth - 140, 48, { width: 130, align: "right" });
+        .text(`Date: ${new Date().toLocaleDateString("en-IN")}`, leftX + pageWidth - 140, 41, {
+          width: 128,
+          align: "right",
+          lineBreak: false,
+        });
+      doc.fontSize(8).font("Helvetica").fillColor("#DBEAFE")
+        .text(`Rows: ${rows.length}`, leftX + pageWidth - 140, 57, {
+          width: 128,
+          align: "right",
+          lineBreak: false,
+        });
 
       doc.y = 94;
 
-      // 2. Summary KPI Cards
       if (summary && summary.length > 0) {
         const cardCount = Math.min(summary.length, 4);
         const cardGap = 8;
         const cardW = (pageWidth - cardGap * (cardCount - 1)) / cardCount;
-        const cardH = 38;
+        const cardH = 40;
         const startY = doc.y;
 
         summary.slice(0, 4).forEach((kpi, idx) => {
           const cardX = leftX + idx * (cardW + cardGap);
-          doc.rect(cardX, startY, cardW, cardH).fillAndStroke("#F8FAFC", "#E2E8F0");
-          doc.fontSize(7.5).font("Helvetica-Bold").fillColor("#64748B")
-            .text(kpi.label.toUpperCase(), cardX + 8, startY + 6, { width: cardW - 16 });
+          doc.rect(cardX, startY, cardW, cardH).fillAndStroke("#F8FAFC", "#CBD5E1");
+          doc.fontSize(7).font("Helvetica-Bold").fillColor("#64748B")
+            .text(sanitizePdfText(kpi.label, "").toUpperCase(), cardX + 8, startY + 7, {
+              width: cardW - 16,
+              lineBreak: false,
+              ellipsis: true,
+            });
           doc.fontSize(11).font("Helvetica-Bold").fillColor(kpi.color || "#0F172A")
-            .text(kpi.value, cardX + 8, startY + 18, { width: cardW - 16 });
+            .text(sanitizePdfText(kpi.value, "--"), cardX + 8, startY + 20, {
+              width: cardW - 16,
+              lineBreak: false,
+              ellipsis: true,
+            });
         });
 
         doc.y = startY + cardH + 12;
       }
 
-      // 3. Table Column Layout
-      const colCount = columns.length;
-      const colWidth = pageWidth / colCount;
-
-      // Header row
-      const headY = doc.y;
-      doc.rect(leftX, headY, pageWidth, 22).fill("#0F172A");
-
+      const getColWeight = (col) => {
+        const k = String(col.key || "").toLowerCase();
+        if (k === "rank" || k === "pax") return 0.55;
+        if (k === "visits" || k === "pastvisits" || k === "orders" || k === "totalbills" || k === "billno" || k === "share") return 0.85;
+        if (k === "name" || k === "customer" || k === "partyname" || k === "type" || k === "kpi") return 1.5;
+        return 1.0;
+      };
+      const weights = columns.map(getColWeight);
+      const weightSum = weights.reduce((s, w) => s + w, 0) || 1;
+      const colLayouts = [];
+      let curX = leftX;
       columns.forEach((col, idx) => {
-        const cx = leftX + idx * colWidth;
-        doc.fontSize(8).font("Helvetica-Bold").fillColor("#FFFFFF")
-          .text(col.label.toUpperCase(), cx + 4, headY + 6, {
-            width: colWidth - 8,
-            align: col.align || "left",
-          });
+        const w = (pageWidth * weights[idx]) / weightSum;
+        colLayouts.push({ col, x: curX, w });
+        curX += w;
       });
 
-      doc.y = headY + 22;
-
-      // Data Rows
-      const rowHeight = 18;
-      rows.forEach((row, rowIdx) => {
-        if (doc.y + rowHeight > 780) {
-          doc.addPage();
-          doc.y = 30;
-        }
-
-        const ry = doc.y;
-        if (rowIdx % 2 === 0) {
-          doc.rect(leftX, ry, pageWidth, rowHeight).fill("#F8FAFC");
-        }
-
-        columns.forEach((col, cIdx) => {
-          const cx = leftX + cIdx * colWidth;
-          const val = row[col.key] !== undefined && row[col.key] !== null ? String(row[col.key]) : "--";
-          doc.fontSize(8).font("Helvetica").fillColor("#1E293B")
-            .text(val, cx + 4, ry + 4, {
-              width: colWidth - 8,
+      const drawTableHeader = (yPos) => {
+        doc.rect(leftX, yPos, pageWidth, 22).fill("#0F172A");
+        colLayouts.forEach(({ col, x, w }) => {
+          doc.fontSize(7.5).font("Helvetica-Bold").fillColor("#FFFFFF")
+            .text(sanitizePdfText(col.label, "").toUpperCase(), x + 5, yPos + 7, {
+              width: w - 10,
               align: col.align || "left",
+              lineBreak: false,
+              ellipsis: true,
             });
         });
+        return yPos + 22;
+      };
 
-        doc.y = ry + rowHeight;
-      });
+      doc.y = drawTableHeader(doc.y);
 
-      // Footer
-      doc.y = Math.min(doc.y + 14, 790);
-      doc.fontSize(7.5).font("Helvetica").fillColor("#94A3B8")
-        .text("Bistromate POS • Comprehensive Intelligence & Reports • Confidential Store Record", leftX, 810, {
-          width: pageWidth,
-          align: "center",
+      const rowHeight = 20;
+      if (rows.length === 0) {
+        const emptyY = doc.y;
+        doc.rect(leftX, emptyY, pageWidth, 34).fillAndStroke("#FFFFFF", "#E2E8F0");
+        doc.fontSize(9).font("Helvetica").fillColor("#64748B")
+          .text("No records found for this report period.", leftX, emptyY + 12, {
+            width: pageWidth,
+            align: "center",
+            lineBreak: false,
+          });
+        doc.y = emptyY + 34;
+      } else {
+        rows.forEach((row, rowIdx) => {
+          if (doc.y + rowHeight > 775) {
+            doc.addPage();
+            doc.y = 28;
+            doc.y = drawTableHeader(doc.y);
+          }
+
+          const ry = doc.y;
+          doc.rect(leftX, ry, pageWidth, rowHeight).fill(rowIdx % 2 === 1 ? "#F8FAFC" : "#FFFFFF");
+          doc.moveTo(leftX, ry + rowHeight).lineTo(leftX + pageWidth, ry + rowHeight)
+            .strokeColor("#E2E8F0").lineWidth(0.5).stroke();
+
+          colLayouts.forEach(({ col, x, w }) => {
+            const rawVal = row[col.key];
+            const val = rawVal !== undefined && rawVal !== null ? sanitizePdfText(rawVal, "--") : "--";
+            doc.fontSize(8).font(col.align === "right" ? "Helvetica-Bold" : "Helvetica").fillColor("#1E293B")
+              .text(val, x + 5, ry + 6, {
+                width: w - 10,
+                align: col.align || "left",
+                lineBreak: false,
+                ellipsis: true,
+              });
+          });
+
+          doc.y = ry + rowHeight;
         });
+      }
+
+      const range = doc.bufferedPageRange();
+      const generatedAt = new Date().toLocaleString("en-IN");
+      for (let i = 0; i < range.count; i++) {
+        doc.switchToPage(range.start + i);
+        doc.fontSize(7.5).font("Helvetica").fillColor("#64748B")
+          .text(
+            `${storeName}  |  Generated On: ${generatedAt}  |  Page ${i + 1} of ${range.count}`,
+            leftX,
+            804,
+            { width: pageWidth, align: "center", lineBreak: false }
+          );
+      }
 
       doc.end();
     } catch (err) {

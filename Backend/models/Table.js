@@ -39,7 +39,6 @@ const tableSchema = new mongoose.Schema(
       default: "AVAILABLE",
       index: true,
     },
-    // Live Order state for occupied / billed tables
     currentInvoiceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Invoice",

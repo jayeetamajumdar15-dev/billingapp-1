@@ -46,10 +46,6 @@ function requireAdminKey(req, res, next) {
   next();
 }
 
-/**
- * REST API for Bistromate Admin Portal:
- * Admin WhatsApp ('system') and Email (AWS SES/Gmail SMTP) management.
- */
 router.get("/", (req, res) => {
   return res.status(200).json({
     success: true,

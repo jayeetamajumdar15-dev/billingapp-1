@@ -154,7 +154,7 @@ export async function receiveSqsJobs(maxNumberOfMessages = 10) {
   const command = new ReceiveMessageCommand({
     QueueUrl: process.env.AWS_SQS_QUEUE_URL,
     MaxNumberOfMessages: maxNumberOfMessages,
-    WaitTimeSeconds: 20, // Long polling: low latency, near-zero idle requests
+    WaitTimeSeconds: 20,
     VisibilityTimeout: 60,
   });
 

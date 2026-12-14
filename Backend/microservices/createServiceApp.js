@@ -9,10 +9,6 @@ import { getAwsMessagingStatus } from "../services/awsMessagingService.js";
 
 dotenv.config();
 
-/**
- * Shared microservice bootstrap factory.
- * Mounts compression, CORS, DB middleware, and /api/health consistently across services.
- */
 export function createServiceApp({ serviceName, defaultPort, mountRoutes, onBoot }) {
   connectDB().catch((err) =>
     console.warn(`[${serviceName}] Initial DB connect notice:`, err.message)

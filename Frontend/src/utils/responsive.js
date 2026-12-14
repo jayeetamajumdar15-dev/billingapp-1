@@ -1,9 +1,6 @@
 import React from "react";
 import { View, Platform, useWindowDimensions } from "react-native";
 
-/**
- * Responsive breakpoint hook for Phone (<768), Tablet (768-1023), and Desktop/Web (>=1024).
- */
 export function useResponsive() {
   const { width, height } = useWindowDimensions();
   const isPhone = width < 768;
@@ -30,9 +27,6 @@ export function useResponsive() {
   };
 }
 
-/**
- * Centers page content with a responsive max width on Tablet/Web while staying full-bleed on Phone.
- */
 export function ResponsiveContainer({ children, maxWidth = 1200, style }) {
   return (
     <View

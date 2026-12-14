@@ -25,6 +25,10 @@ import { api } from "../config/api";
 import { downloadReportFile } from "../utils/reportDownloader";
 import { getCachedData, setCachedData, getMemoryCachedData } from "../utils/localCache";
 import {
+  saveExhibitionItemOverride,
+  mergeItemsWithExhibitionOverrides,
+} from "../utils/exhibitionStore";
+import {
   subscribeOfflineItemOps,
   applyOfflineItemOpsToList,
   queueOfflineItemCreate,
@@ -35,14 +39,16 @@ import {
   isNetworkErrorMessage,
 } from "../utils/offlineQueue";
 import { useResponsive, ResponsiveContainer } from "../utils/responsive";
+import { THEME } from "../config/theme";
+import ScreenHeader from "../components/ScreenHeader";
 
 function SafeProductImage({ uri }) {
   const [hasError, setHasError] = useState(false);
 
   if (!uri || hasError) {
     return (
-      <View className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 items-center justify-center mr-3">
-        <FontAwesome5 name="box-open" size={20} color="#2563EB" />
+      <View className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 items-center justify-center mr-2.5">
+        <FontAwesome5 name="box-open" size={16} color="#2563EB" />
       </View>
     );
   }
@@ -51,16 +57,15 @@ function SafeProductImage({ uri }) {
     <Image
       source={{ uri }}
       onError={() => setHasError(true)}
-      style={{ width: 48, height: 48, borderRadius: 10, marginRight: 12 }}
+      style={{ width: 40, height: 40, borderRadius: 10, marginRight: 10 }}
     />
   );
 }
 
 export default function InventoryScreen({ user, isActive = true, onOpenDrawer, onBack }) {
   const { isWide, gridColumns, headerTopPadding } = useResponsive();
-  const businessType = user?.businessType || "restaurant";
+  const isRestaurantMode = true;
 
-  // ── 5 Core Sub-tabs: "menu" | "raw" | "recipe" | "transfers" | "po" ──
   const [activeTab, setActiveTab] = useState("menu");
 
   const [items, setItems] = useState(() => getMemoryCachedData("items_all") || []);
@@ -82,52 +87,51 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     return Array.from(new Set(["General", ...cached.filter(Boolean)]));
   });
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [filterExhibitionOnly, setFilterExhibitionOnly] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [savingCategory, setSavingCategory] = useState(false);
   const [pendingItemOps, setPendingItemOps] = useState([]);
   const [syncingOfflineItems, setSyncingOfflineItems] = useState(false);
 
-  // ── Form State for Add / Edit Item ──
   const [formName, setFormName] = useState("");
   const [formCategory, setFormCategory] = useState("General");
   const [formBarcode, setFormBarcode] = useState("");
   const [formHsn, setFormHsn] = useState("");
   const [formCostPrice, setFormCostPrice] = useState("");
   const [formSellingPrice, setFormSellingPrice] = useState("");
+  const [formExhibitionPrice, setFormExhibitionPrice] = useState("");
   const [formTaxRate, setFormTaxRate] = useState("0");
   const [formStock, setFormStock] = useState("0");
   const [formUnit, setFormUnit] = useState("PCS");
   const [formImageUrl, setFormImageUrl] = useState("");
-  const [formItemType, setFormItemType] = useState("FINISHED_GOOD"); // FINISHED_GOOD | RAW_MATERIAL | SEMI_FINISHED
+  const [formItemType, setFormItemType] = useState("FINISHED_GOOD");
   const [formDineInAvailable, setFormDineInAvailable] = useState(true);
   const [formOnlineAvailable, setFormOnlineAvailable] = useState(true);
+  const [formExhibitionAvailable, setFormExhibitionAvailable] = useState(false);
   const [formLowStockThreshold, setFormLowStockThreshold] = useState("5");
 
-  // ── Central Kitchen & Transfers State ──
   const [transfers, setTransfers] = useState([]);
   const [transfersLoading, setTransfersLoading] = useState(false);
   const [transferModalVisible, setTransferModalVisible] = useState(false);
-  const [transferType, setTransferType] = useState("INDENT_REQUEST"); // INDENT_REQUEST | SUPPLY_DISPATCH | DAMAGED_RETURN
+  const [transferType, setTransferType] = useState("INDENT_REQUEST");
   const [transferSource, setTransferSource] = useState("Main Outlet");
   const [transferDest, setTransferDest] = useState("Central Kitchen Hub");
   const [transferItems, setTransferItems] = useState([]);
   const [transferNotes, setTransferNotes] = useState("");
   const [savingTransfer, setSavingTransfer] = useState(false);
 
-  // ── Multi-Stage Recipe (BOM) State ──
   const [recipeModalVisible, setRecipeModalVisible] = useState(false);
   const [selectedDishForRecipe, setSelectedDishForRecipe] = useState(null);
   const [recipeIngredients, setRecipeIngredients] = useState([]);
   const [autoDeductRecipe, setAutoDeductRecipe] = useState(true);
   const [savingRecipe, setSavingRecipe] = useState(false);
 
-  // ── Purchase Order (PO) State ──
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [poLoading, setPoLoading] = useState(false);
   const [poModalVisible, setPoModalVisible] = useState(false);
   const [poSupplierName, setPoSupplierName] = useState("");
   const [poSupplierPhone, setPoSupplierPhone] = useState("");
-  const [poSource, setPoSource] = useState("SUPPLIER"); // SUPPLIER | CENTRAL_KITCHEN
+  const [poSource, setPoSource] = useState("SUPPLIER");
   const [poItems, setPoItems] = useState([]);
   const [poNotes, setPoNotes] = useState("");
   const [savingPo, setSavingPo] = useState(false);
@@ -165,7 +169,8 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
       const cached = await getCachedData("items_all");
       if (Array.isArray(cached) && cached.length > 0) {
         const mergedCached = await applyOfflineItemOpsToList(cached);
-        setItems(sortItemsNaturally(mergedCached));
+        const withExhibCached = await mergeItemsWithExhibitionOverrides(mergedCached);
+        setItems(sortItemsNaturally(withExhibCached));
         hasCached = true;
       }
     }
@@ -181,7 +186,8 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
       const res = await api.items.getAll(queryString);
       if (res.success && Array.isArray(res.items)) {
         const merged = await applyOfflineItemOpsToList(res.items);
-        const sorted = sortItemsNaturally(merged);
+        const withExhib = await mergeItemsWithExhibitionOverrides(merged);
+        const sorted = sortItemsNaturally(withExhib);
         setItems(sorted);
         if (isUnfiltered) {
           setCachedData("items_all", sorted);
@@ -289,7 +295,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
         setItemStatsData(res);
       }
     } catch {
-      // Keep quick stats
     } finally {
       setStatsLoading(false);
     }
@@ -305,34 +310,44 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     }
   }, [isActive, loadItems, loadSalesSummary, activeTab]);
 
-  // ── Quick Channel Availability Toggle ──
   const handleToggleChannel = async (item, channel) => {
-    const isDineIn = channel === "dineIn";
-    const currentVal = isDineIn ? item.isDineInAvailable !== false : item.isOnlineAvailable !== false;
+    const field =
+      channel === "dineIn"
+        ? "isDineInAvailable"
+        : channel === "online"
+        ? "isOnlineAvailable"
+        : "isExhibitionAvailable";
+    const currentVal =
+      channel === "exhibition"
+        ? item.isExhibitionAvailable === true
+        : item[field] !== false;
     const newVal = !currentVal;
 
-    // Optimistically update
-    setItems((prev) =>
-      prev.map((it) =>
+    setItems((prev) => {
+      const next = prev.map((it) =>
         it._id === item._id
           ? {
             ...it,
-            [isDineIn ? "isDineInAvailable" : "isOnlineAvailable"]: newVal,
+            [field]: newVal,
           }
           : it
-      )
-    );
+      );
+      setCachedData("items_all", next);
+      return next;
+    });
 
     try {
-      const payload = isDineIn ? { isDineInAvailable: newVal } : { isOnlineAvailable: newVal };
-      await api.inventory.updateAvailability(item._id, payload);
+      const res = await api.inventory.updateAvailability(item._id, { [field]: newVal });
+      if (channel === "exhibition") {
+        const serverSupported = Boolean(res?.item && res.item.isExhibitionAvailable !== undefined);
+        await saveExhibitionItemOverride(item._id, { isExhibitionAvailable: newVal }, serverSupported);
+      }
     } catch (e) {
       showNotice("Notice", `Failed to toggle ${channel} availability`);
       loadItems();
     }
   };
 
-  // ── Open Add/Edit Item ──
   const resetForm = () => {
     setEditingItem(null);
     setFormName("");
@@ -341,6 +356,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     setFormHsn("");
     setFormCostPrice("");
     setFormSellingPrice("");
+    setFormExhibitionPrice("");
     setFormTaxRate("0");
     setFormStock("0");
     setFormUnit("PCS");
@@ -348,6 +364,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     setFormItemType(activeTab === "raw" ? "RAW_MATERIAL" : "FINISHED_GOOD");
     setFormDineInAvailable(true);
     setFormOnlineAvailable(true);
+    setFormExhibitionAvailable(false);
     setFormLowStockThreshold("5");
   };
 
@@ -368,6 +385,9 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     setFormHsn(item.hsnCode || "");
     setFormCostPrice(item.costPrice !== undefined ? String(item.costPrice) : "");
     setFormSellingPrice(item.sellingPrice !== undefined ? String(item.sellingPrice) : "");
+    setFormExhibitionPrice(
+      item.exhibitionPrice !== undefined && item.exhibitionPrice !== null ? String(item.exhibitionPrice) : ""
+    );
     setFormTaxRate(item.taxRate !== undefined ? String(item.taxRate) : "0");
     setFormStock(item.stock !== undefined ? String(item.stock) : "0");
     setFormUnit(item.unit || "PCS");
@@ -375,6 +395,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     setFormItemType(item.itemType || "FINISHED_GOOD");
     setFormDineInAvailable(item.isDineInAvailable !== false);
     setFormOnlineAvailable(item.isOnlineAvailable !== false);
+    setFormExhibitionAvailable(item.isExhibitionAvailable === true);
     setFormLowStockThreshold(String(item.lowStockThreshold || 5));
     setModalVisible(true);
   };
@@ -386,6 +407,9 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
       return;
     }
 
+    const trimmedExhibPrice = formExhibitionPrice.trim();
+    const parsedExhibPrice = trimmedExhibPrice !== "" ? Number(trimmedExhibPrice) : null;
+
     const payload = {
       name: formName.trim(),
       category: formCategory.trim() || "General",
@@ -393,6 +417,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
       hsnCode: formHsn.trim() || undefined,
       costPrice: Number(formCostPrice) || 0,
       sellingPrice: Number(formSellingPrice),
+      exhibitionPrice: parsedExhibPrice !== null && !isNaN(parsedExhibPrice) ? parsedExhibPrice : null,
       taxRate: Number(formTaxRate) || 0,
       stock: Number(formStock) || 0,
       unit: formUnit,
@@ -400,6 +425,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
       itemType: formItemType,
       isDineInAvailable: formDineInAvailable,
       isOnlineAvailable: formOnlineAvailable,
+      isExhibitionAvailable: formExhibitionAvailable,
       lowStockThreshold: Number(formLowStockThreshold) || 5,
     };
 
@@ -412,6 +438,20 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
       }
 
       if (res?.success) {
+        const savedId = res?.item?._id || editingItem?._id;
+        const normalizedExhibPrice =
+          parsedExhibPrice !== null && !isNaN(parsedExhibPrice) ? parsedExhibPrice : null;
+        if (savedId) {
+          const serverSupported = Boolean(res?.item && res.item.isExhibitionAvailable !== undefined);
+          await saveExhibitionItemOverride(
+            savedId,
+            {
+              isExhibitionAvailable: formExhibitionAvailable,
+              exhibitionPrice: normalizedExhibPrice,
+            },
+            serverSupported
+          );
+        }
         setModalVisible(false);
         resetForm();
         loadItems();
@@ -450,7 +490,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     );
   };
 
-  // ── Recipe Modal Handlers ──
   const handleOpenRecipeModal = (dish) => {
     setSelectedDishForRecipe(dish);
     setRecipeIngredients(dish.recipe ? [...dish.recipe] : []);
@@ -499,7 +538,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     }
   };
 
-  // ── Central Kitchen Transfer Modal Handlers ──
   const handleOpenTransferModal = (type = "INDENT_REQUEST") => {
     setTransferType(type);
     setTransferSource(type === "SUPPLY_DISPATCH" ? "Central Kitchen Hub" : "Main Outlet");
@@ -567,7 +605,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     }
   };
 
-  // ── Purchase Order (PO) Modal Handlers ──
   const handleOpenPoModal = (prefillItem = null) => {
     setPoSupplierName("");
     setPoSupplierPhone("");
@@ -636,16 +673,32 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
     }
   };
 
-  // Filter items based on active subtab
+  const searchLower = search.trim().toLowerCase();
   const displayedItems = items.filter((it) => {
-    if (activeTab === "raw") {
-      return it.itemType === "RAW_MATERIAL" || it.itemType === "SEMI_FINISHED";
+    const matchesTab =
+      activeTab === "raw"
+        ? it.itemType === "RAW_MATERIAL" || it.itemType === "SEMI_FINISHED"
+        : it.itemType !== "RAW_MATERIAL";
+    if (!matchesTab) return false;
+    if (activeTab === "menu" && filterExhibitionOnly && it.isExhibitionAvailable !== true) {
+      return false;
     }
-    if (activeTab === "recipe") {
-      return it.itemType !== "RAW_MATERIAL";
+    if (searchLower) {
+      return (
+        (it.name || "").toLowerCase().includes(searchLower) ||
+        (it.barcode || "").toLowerCase().includes(searchLower) ||
+        (it.category || "").toLowerCase().includes(searchLower)
+      );
     }
-    return it.itemType !== "RAW_MATERIAL"; // "menu" shows food dishes & finished goods
+    if (activeTab === "menu" && selectedCategory !== "All" && (it.category || "General") !== selectedCategory) {
+      return false;
+    }
+    return true;
   });
+
+  const exhibitionItemCount = items.filter(
+    (it) => it.itemType !== "RAW_MATERIAL" && it.isExhibitionAvailable === true
+  ).length;
 
   const lowStockRawCount = items.filter(
     (it) =>
@@ -653,81 +706,84 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
       Number(it.stock || 0) <= Number(it.lowStockThreshold || 5)
   ).length;
 
+  const menuDishesCount = items.filter((it) => it.itemType !== "RAW_MATERIAL").length;
+  const rawMaterialsCount = items.filter(
+    (it) => it.itemType === "RAW_MATERIAL" || it.itemType === "SEMI_FINISHED"
+  ).length;
+  const totalLowStockCount = items.filter(
+    (it) => Number(it.stock || 0) <= Number(it.lowStockThreshold || 5)
+  ).length;
+
+  const pageGutter = isWide ? 24 : 12;
+
   return (
-    <View style={{ flex: 1 }} className="flex-1 bg-slate-50">
-      {/* ── Top Header ── */}
-      <View style={{ paddingTop: headerTopPadding }} className="bg-blue-600 px-3 sm:px-4 pb-3 shadow-sm">
-        <ResponsiveContainer maxWidth={1200}>
-          <View className="flex-row items-center justify-between mb-1">
-            <View className="flex-row items-center flex-1 mr-2 overflow-hidden">
-              {!isWide && (
-                <TouchableOpacity onPress={onOpenDrawer} className="mr-2 p-1" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Ionicons name="menu" size={24} color="#FFFFFF" />
-                </TouchableOpacity>
-              )}
-              {onBack && !isWide ? (
-                <TouchableOpacity onPress={onBack} className="flex-row items-center bg-white/20 px-2 py-1 rounded-lg mr-2 shrink-0">
-                  <Ionicons name="arrow-back" size={15} color="#FFFFFF" />
-                  <Text className="text-white text-xs font-bold ml-0.5">Back</Text>
-                </TouchableOpacity>
-              ) : null}
-              <View className="flex-row items-center flex-1 shrink">
-                <Text className="text-white text-base sm:text-lg font-black tracking-wide shrink" numberOfLines={1}>
-                  {isWide ? "Restaurant Inventory" : "Inventory"}
-                </Text>
-                <View className="bg-white/20 border border-white/30 px-2 py-0.5 rounded-full ml-1.5 shrink-0">
-                  <Text className="text-white text-[10px] font-extrabold">{items.length}</Text>
-                </View>
-              </View>
-            </View>
+    <View style={{ flex: 1, backgroundColor: THEME.surface }}>
+      <ScreenHeader
+        title="Menu & Inventory"
+        subtitle="Dishes, Raw Materials, BOM Recipes & Kitchen POs"
+        icon="cube"
+        badge={`${items.length} Items`}
+        onOpenDrawer={onOpenDrawer}
+        onBack={onBack}
+        rightActions={
+          <>
+            <TouchableOpacity
+              onPress={() => {
+                loadItems();
+                loadCategories();
+                loadSalesSummary();
+              }}
+              disabled={loading}
+              activeOpacity={0.8}
+              style={{
+                backgroundColor: isWide ? "#F1F5F9" : "rgba(255,255,255,0.18)",
+                padding: isWide ? 8 : 7,
+                borderRadius: 10,
+              }}
+            >
+              <Ionicons name="sync" size={16} color={isWide ? THEME.textSecondary : "#FFFFFF"} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleOpenAdd}
+              activeOpacity={0.85}
+              style={{
+                backgroundColor: isWide ? THEME.primary : "#FFFFFF",
+                paddingHorizontal: isWide ? 14 : 11,
+                paddingVertical: isWide ? 8 : 6,
+                borderRadius: 10,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              <Ionicons name="add" size={16} color={isWide ? "#FFFFFF" : THEME.primary} />
+              <Text style={{ color: isWide ? "#FFFFFF" : THEME.primary, fontSize: 12, fontWeight: "800", marginLeft: 4 }}>
+                Add Item
+              </Text>
+            </TouchableOpacity>
+          </>
+        }
+      />
 
-            <View className="flex-row items-center gap-2">
-              <TouchableOpacity
-                onPress={() => {
-                  loadItems();
-                  loadCategories();
-                  loadSalesSummary();
-                }}
-                disabled={loading}
-                activeOpacity={0.8}
-                className="bg-white/20 p-2 rounded-xl flex-row items-center shrink-0 border border-white/30"
-              >
-                <Ionicons name="cloud-download-outline" size={16} color="#FFFFFF" />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleOpenAdd}
-                activeOpacity={0.8}
-                className="bg-white px-3 py-1.5 rounded-xl flex-row items-center shrink-0 shadow-xs"
-              >
-                <Ionicons name="add-circle" size={16} color="#2563EB" />
-                <Text className="text-blue-600 text-xs font-black ml-1">+ Add Item</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </ResponsiveContainer>
-      </View>
-
-      {/* ── 5 Core Restaurant Sub-tabs ── */}
-      <View className="bg-white border-b border-slate-200 px-2 py-2">
+      <View style={{ paddingHorizontal: pageGutter }} className="bg-white border-b border-slate-200 py-2">
         <ResponsiveContainer maxWidth={1200}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
             {[
-              { id: "menu", label: "All Items / Menu", icon: "fast-food" },
-              { id: "raw", label: `Raw Materials${lowStockRawCount > 0 ? ` (${lowStockRawCount} Low)` : ""}`, icon: "cube" },
-              { id: "recipe", label: "Multi-Stage Recipes (BOM)", icon: "restaurant" },
-              { id: "transfers", label: "Central Kitchen Hub", icon: "git-network" },
-              { id: "po", label: "Purchase Orders (PO)", icon: "receipt" },
+              { id: "menu", label: "All Items / Menu", icon: "fast-food-outline" },
+              { id: "raw", label: `Raw Materials${lowStockRawCount > 0 ? ` (${lowStockRawCount} Low)` : ""}`, icon: "cube-outline" },
+              { id: "recipe", label: "Recipes (BOM)", icon: "restaurant-outline" },
+              { id: "transfers", label: "Central Kitchen", icon: "git-network-outline" },
+              { id: "po", label: "Purchase Orders", icon: "receipt-outline" },
             ].map((tab) => {
               const isSelected = activeTab === tab.id;
               return (
                 <TouchableOpacity
                   key={tab.id}
                   onPress={() => setActiveTab(tab.id)}
-                  className={`flex-row items-center px-3.5 py-2 rounded-xl mr-2 ${isSelected ? "bg-blue-600 shadow-xs" : "bg-slate-100"
+                  className={`flex-row items-center px-3 py-1.5 rounded-lg mr-2 border ${isSelected ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"
                     }`}
                 >
-                  <Ionicons name={tab.icon} size={14} color={isSelected ? "#FFFFFF" : "#64748B"} style={{ marginRight: 6 }} />
-                  <Text className={`text-xs font-black ${isSelected ? "text-white" : "text-slate-700"}`}>
+                  <Ionicons name={tab.icon} size={13} color={isSelected ? "#FFFFFF" : "#475569"} style={{ marginRight: 5 }} />
+                  <Text className={`text-xs font-bold ${isSelected ? "text-white" : "text-slate-700"}`}>
                     {tab.label}
                   </Text>
                 </TouchableOpacity>
@@ -737,12 +793,10 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
         </ResponsiveContainer>
       </View>
 
-      {/* ── Search Bar & Filter Strip ── */}
-      <View className="bg-white border-b border-slate-200 px-3 py-2">
+      <View style={{ paddingHorizontal: pageGutter }} className="bg-white border-b border-slate-200 py-2">
         <ResponsiveContainer maxWidth={1200}>
-          {/* Row 1: Full-width search bar */}
-          <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 mb-2">
-            <Ionicons name="search" size={16} color="#64748B" />
+          <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 mb-2">
+            <Ionicons name="search" size={15} color="#64748B" />
             <TextInput
               className="flex-1 text-xs text-slate-900 ml-2 font-medium"
               placeholder={`Search ${activeTab === "raw" ? "raw materials..." : activeTab === "transfers" ? "transfers..." : activeTab === "po" ? "purchase orders..." : "dishes & menu..."}`}
@@ -757,17 +811,31 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
             ) : null}
           </View>
 
-          {/* Row 2: Category Filter Chips on their own dedicated row */}
           {activeTab === "menu" && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row pb-1">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+              <TouchableOpacity
+                onPress={() => setFilterExhibitionOnly((prev) => !prev)}
+                className={`px-3 py-1 rounded-lg border mr-1.5 flex-row items-center ${filterExhibitionOnly ? "bg-blue-600 border-blue-600" : "bg-blue-50 border-blue-200"
+                  }`}
+              >
+                <Ionicons
+                  name="storefront-outline"
+                  size={12}
+                  color={filterExhibitionOnly ? "#FFFFFF" : "#2563EB"}
+                  style={{ marginRight: 4 }}
+                />
+                <Text className={`text-xs font-bold ${filterExhibitionOnly ? "text-white" : "text-blue-700"}`}>
+                  Exhibition ({exhibitionItemCount})
+                </Text>
+              </TouchableOpacity>
               {["All", ...categories].map((c) => (
                 <TouchableOpacity
                   key={c}
                   onPress={() => setSelectedCategory(c)}
-                  className={`px-3 py-1.5 rounded-lg border mr-1.5 ${selectedCategory === c ? "bg-slate-900 border-slate-900" : "bg-slate-50 border-slate-200"
+                  className={`px-3 py-1 rounded-lg border mr-1.5 ${selectedCategory === c ? "bg-blue-50 border-blue-600" : "bg-slate-50 border-slate-200"
                     }`}
                 >
-                  <Text className={`text-xs font-bold ${selectedCategory === c ? "text-white" : "text-slate-600"}`}>
+                  <Text className={`text-xs font-bold ${selectedCategory === c ? "text-blue-700" : "text-slate-600"}`}>
                     {c}
                   </Text>
                 </TouchableOpacity>
@@ -776,212 +844,261 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
           )}
 
           {activeTab === "transfers" && (
-            <View className="flex-row gap-1.5 pb-1">
-              <TouchableOpacity onPress={() => handleOpenTransferModal("INDENT_REQUEST")} className="bg-blue-600 px-3 py-1.5 rounded-xl flex-row items-center shadow-xs">
-                <Ionicons name="arrow-down-circle" size={14} color="#FFFFFF" />
-                <Text className="text-white text-xs font-black ml-1">Indent</Text>
+            <View className="flex-row gap-2">
+              <TouchableOpacity onPress={() => handleOpenTransferModal("INDENT_REQUEST")} className="bg-blue-600 px-3 py-1.5 rounded-lg flex-row items-center">
+                <Ionicons name="arrow-down-circle-outline" size={14} color="#FFFFFF" />
+                <Text className="text-white text-xs font-bold ml-1">Indent</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => handleOpenTransferModal("DAMAGED_RETURN")} className="bg-red-600 px-3 py-1.5 rounded-xl flex-row items-center shadow-xs">
-                <Ionicons name="return-down-back" size={14} color="#FFFFFF" />
-                <Text className="text-white text-xs font-black ml-1">Return</Text>
+              <TouchableOpacity onPress={() => handleOpenTransferModal("DAMAGED_RETURN")} className="bg-slate-100 border border-slate-300 px-3 py-1.5 rounded-lg flex-row items-center">
+                <Ionicons name="return-down-back" size={14} color="#0F172A" />
+                <Text className="text-slate-900 text-xs font-bold ml-1">Return</Text>
               </TouchableOpacity>
             </View>
           )}
 
           {activeTab === "po" && (
-            <View className="flex-row pb-1">
-              <TouchableOpacity onPress={() => handleOpenPoModal()} className="bg-blue-600 px-3 py-1.5 rounded-xl flex-row items-center shadow-xs">
+            <View className="flex-row">
+              <TouchableOpacity onPress={() => handleOpenPoModal()} className="bg-blue-600 px-3 py-1.5 rounded-lg flex-row items-center">
                 <Ionicons name="add" size={15} color="#FFFFFF" />
-                <Text className="text-white text-xs font-black ml-1">+ Raise PO</Text>
+                <Text className="text-white text-xs font-bold ml-1">Raise PO</Text>
               </TouchableOpacity>
             </View>
           )}
         </ResponsiveContainer>
       </View>
 
-      {/* ── Main Sub-tab Body ── */}
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: isWide ? 20 : 12, paddingBottom: 120, flexGrow: 1 }}
+        contentContainerStyle={{ paddingHorizontal: pageGutter, paddingTop: 12, paddingBottom: 72, flexGrow: 1 }}
         refreshControl={<RefreshControl refreshing={loading || transfersLoading || poLoading} onRefresh={() => { loadItems(); loadCategories(); loadSalesSummary(); if (activeTab === "transfers") loadTransfers(); if (activeTab === "po") loadPurchaseOrders(); }} />}
       >
         <ResponsiveContainer maxWidth={1200}>
-          {/* ═══════════════════════════════════════════════════════════════ */}
-          {/* SUB-TAB 1 & 2: DISHES (MENU) & RAW MATERIALS                   */}
-          {/* ═══════════════════════════════════════════════════════════════ */}
           {(activeTab === "menu" || activeTab === "raw" || activeTab === "recipe") && (
             <View>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+                {[
+                  { label: "Menu Dishes", value: String(menuDishesCount), icon: "fast-food-outline", color: "#2563EB", bg: "#EFF6FF" },
+                  { label: "Raw Materials", value: String(rawMaterialsCount), icon: "cube-outline", color: "#4F46E5", bg: "#EEF2FF" },
+                  { label: "Low Stock Alerts", value: String(totalLowStockCount), icon: "alert-circle-outline", color: totalLowStockCount > 0 ? "#DC2626" : "#059669", bg: totalLowStockCount > 0 ? "#FEF2F2" : "#ECFDF5" },
+                  { label: "Exhibition Ready", value: String(exhibitionItemCount), icon: "storefront-outline", color: "#059669", bg: "#ECFDF5" },
+                ].map((kpi) => (
+                  <View
+                    key={kpi.label}
+                    style={{
+                      flex: 1,
+                      minWidth: isWide ? 180 : "47%",
+                      backgroundColor: "#FFFFFF",
+                      borderRadius: 16,
+                      padding: 12,
+                      borderWidth: 1,
+                      borderColor: "#E2E8F0",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                    }}
+                  >
+                    <View style={{ flex: 1, paddingRight: 6 }}>
+                      <Text className="text-[10px] font-bold text-slate-500 uppercase tracking-wider" numberOfLines={1}>
+                        {kpi.label}
+                      </Text>
+                      <Text style={{ color: kpi.color }} className="text-lg font-black mt-0.5" numberOfLines={1}>
+                        {kpi.value}
+                      </Text>
+                    </View>
+                    <View style={{ backgroundColor: kpi.bg }} className="w-9 h-9 rounded-xl items-center justify-center">
+                      <Ionicons name={kpi.icon} size={17} color={kpi.color} />
+                    </View>
+                  </View>
+                ))}
+              </View>
+
               {activeTab === "raw" && lowStockRawCount > 0 && (
-                <View className="bg-red-50 p-3 rounded-2xl border border-red-200 mb-3 flex-row items-center justify-between">
+                <View className="bg-amber-50 border border-amber-200 p-3 rounded-2xl mb-3 flex-row items-center justify-between">
                   <View className="flex-row items-center flex-1 mr-2">
-                    <Ionicons name="warning" size={20} color="#DC2626" />
-                    <View className="ml-2.5">
-                      <Text className="text-xs font-black text-red-900">
+                    <Ionicons name="warning-outline" size={18} color="#D97706" />
+                    <View className="ml-2">
+                      <Text className="text-xs font-extrabold text-amber-900">
                         {lowStockRawCount} Raw Material(s) Running Low
                       </Text>
-                      <Text className="text-[10px] text-red-700">
-                        Stock level is below reorder threshold. Raise a PO or Indent to central kitchen.
+                      <Text className="text-[10.5px] text-amber-800">
+                        Stock below reorder threshold. Raise PO or Indent.
                       </Text>
                     </View>
                   </View>
                   <TouchableOpacity
                     onPress={() => handleOpenTransferModal("INDENT_REQUEST")}
-                    className="bg-red-600 px-3 py-1.5 rounded-xl"
+                    className="bg-amber-600 px-3 py-1.5 rounded-xl"
                   >
-                    <Text className="text-white text-xs font-black">Indent Now</Text>
+                    <Text className="text-white text-xs font-extrabold">Indent</Text>
                   </TouchableOpacity>
                 </View>
               )}
 
               {displayedItems.length === 0 ? (
-                <View className="py-16 items-center px-4">
-                  <Ionicons name={activeTab === "raw" ? "cube-outline" : "fast-food-outline"} size={48} color="#94A3B8" />
-                  <Text className="text-sm text-slate-800 mt-3 font-black text-center">
-                    {loading ? "Loading items..." : activeTab === "raw" ? "No Raw Materials in Inventory" : "No Food Dishes in Menu"}
+                <View className="bg-white rounded-3xl border border-slate-200 py-14 items-center px-6">
+                  <View className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 items-center justify-center mb-3">
+                    <Ionicons name={activeTab === "raw" ? "cube-outline" : "fast-food-outline"} size={30} color="#2563EB" />
+                  </View>
+                  <Text className="text-base text-slate-900 font-black text-center">
+                    {loading ? "Loading items..." : activeTab === "raw" ? "No Raw Materials in Inventory" : "No Menu Dishes Found"}
+                  </Text>
+                  <Text className="text-xs text-slate-500 text-center mt-1 max-w-xs">
+                    Add your dishes or ingredients to manage pricing, stock levels, and channel availability.
                   </Text>
                   {!loading && (
                     <TouchableOpacity onPress={handleOpenAdd} className="mt-4 bg-blue-600 px-4 py-2.5 rounded-xl flex-row items-center">
                       <Ionicons name="add" size={16} color="#FFFFFF" />
-                      <Text className="text-white text-xs font-black ml-1">+ Add {activeTab === "raw" ? "Raw Material" : "Dish"}</Text>
+                      <Text className="text-white text-xs font-extrabold ml-1">Add {activeTab === "raw" ? "Raw Material" : "Dish"}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
               ) : (
-                <View className={isWide ? "flex-row flex-wrap justify-between gap-y-3" : "flex-col gap-y-3"}>
+                <View style={isWide ? { flexDirection: "row", flexWrap: "wrap", gap: 12 } : { gap: 10 }}>
                   {displayedItems.map((item) => {
                     const soldData =
                       salesSummary.byItemId?.[item._id] ||
                       salesSummary.byName?.[String(item.name || "").trim().toLowerCase()];
                     const totalSoldQty = soldData?.totalSoldQuantity || 0;
-                    const totalSoldRev = soldData?.totalRevenue || 0;
                     const todaySoldQty = soldData?.todaySoldQuantity || 0;
                     const todaySoldRev = soldData?.todayRevenue || 0;
+                    const isLowStock = (item.stock || 0) <= (item.lowStockThreshold || 5);
 
                     return (
                       <View
                         key={item._id}
-                        style={{ width: isWide ? "48.8%" : "100%" }}
+                        style={
+                          isWide
+                            ? {
+                                width: gridColumns === 3 ? "32.4%" : "49%",
+                              }
+                            : { width: "100%" }
+                        }
                         className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs justify-between"
                       >
-                        <View>
-                          {/* Title & Type Badge */}
-                          <View className="flex-row items-center justify-between mb-2">
+                        <View style={{ gap: 9 }}>
+                          <View className="flex-row items-center justify-between">
                             <View className="flex-row items-center flex-1 mr-2">
                               <SafeProductImage uri={item.imageUrl} />
                               <View className="flex-1">
                                 <Text className="text-sm font-black text-slate-900" numberOfLines={1}>
                                   {item.name}
                                 </Text>
-                                <Text className="text-[10px] text-slate-500">
-                                  {item.category || "General"} • {item.unit || "PCS"}
+                                <Text className="text-[11px] font-medium text-slate-500">
+                                  {item.category || "General"} · {item.unit || "PCS"}
                                 </Text>
                               </View>
                             </View>
 
                             <View className="items-end">
-                              <Text className={`text-xs font-black ${(item.stock || 0) <= (item.lowStockThreshold || 5) ? "text-red-600" : "text-emerald-700"}`}>
-                                {item.stock || 0} {item.unit || "PCS"}
+                              <Text className="text-sm font-black text-slate-900">
+                                Rs. {item.sellingPrice || 0}
                               </Text>
-                              <Text className="text-[9px] text-slate-400">
-                                {(item.stock || 0) <= (item.lowStockThreshold || 5) ? "Low Stock" : "In Stock"}
-                              </Text>
+                              {item.isExhibitionAvailable ? (
+                                <TouchableOpacity onPress={() => handleOpenEdit(item)} activeOpacity={0.7}>
+                                  <Text className="text-[10px] font-bold text-blue-600 underline">
+                                    Exhib: Rs. {item.exhibitionPrice !== null && item.exhibitionPrice !== undefined && item.exhibitionPrice !== "" ? item.exhibitionPrice : item.sellingPrice || 0}
+                                  </Text>
+                                </TouchableOpacity>
+                              ) : null}
+                              <View className={`mt-1 px-2 py-0.5 rounded-full border ${isLowStock ? "bg-amber-50 border-amber-200" : "bg-emerald-50 border-emerald-200"}`}>
+                                <Text className={`text-[10px] font-extrabold ${isLowStock ? "text-amber-700" : "text-emerald-700"}`}>
+                                  {item.stock || 0} {item.unit || "PCS"} · {isLowStock ? "Low" : "In Stock"}
+                                </Text>
+                              </View>
                             </View>
                           </View>
 
-                          {/* Price & Recipe Info */}
-                          <View className="flex-row items-center justify-between py-1.5 border-t border-slate-100 flex-wrap gap-1">
-                            <Text className="text-xs font-extrabold text-blue-900">
-                              Sell: Rs. {item.sellingPrice || 0} {item.costPrice > 0 ? `• Cost: Rs. ${item.costPrice}` : ""}
-                            </Text>
-                            {item.recipe && item.recipe.length > 0 ? (
-                              <View className="bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                                <Text className="text-[9.5px] font-black text-blue-700">
-                                  {item.recipe.length} Ingredients
-                                </Text>
-                              </View>
-                            ) : null}
-                          </View>
-
-                          {/* Daily Selling & Sells Today Count */}
                           <TouchableOpacity
                             activeOpacity={0.75}
                             onPress={() => handleOpenItemStats(item)}
-                            className="mt-2 pt-1.5 flex-row items-center justify-between"
+                            className={`flex-row items-center justify-between px-3 py-2 rounded-xl border ${todaySoldQty > 0 ? "bg-blue-50 border-blue-200" : "bg-slate-50 border-slate-200"}`}
                           >
-                            <View className={`flex-row items-center px-2 py-1 rounded-xl flex-1 mr-2 ${todaySoldQty > 0
-                                ? "bg-emerald-50 border border-emerald-300"
-                                : "bg-blue-50/60 border border-blue-200"
-                              }`}>
-                              <Ionicons name={todaySoldQty > 0 ? "flame" : "calendar-outline"} size={13} color={todaySoldQty > 0 ? "#059669" : "#2563EB"} />
-                              <Text className={`text-[11px] font-black ml-1.5 flex-1 ${todaySoldQty > 0 ? "text-emerald-800" : "text-blue-900"}`} numberOfLines={1}>
-                                Sold Today: <Text className="font-black text-xs">{todaySoldQty} {item.unit || "PCS"}</Text>
-                                {todaySoldRev > 0 ? ` (Rs. ${todaySoldRev})` : ""}
+                            <View className="flex-row items-center flex-1 mr-2">
+                              <Ionicons
+                                name={todaySoldQty > 0 ? "trending-up" : "calendar-outline"}
+                                size={13}
+                                color={todaySoldQty > 0 ? "#2563EB" : "#64748B"}
+                              />
+                              <Text
+                                className={`text-[11px] font-bold ml-1.5 flex-1 ${todaySoldQty > 0 ? "text-blue-700" : "text-slate-600"}`}
+                                numberOfLines={1}
+                              >
+                                Sold Today: {todaySoldQty} {item.unit || "PCS"}{todaySoldRev > 0 ? ` (Rs. ${todaySoldRev})` : ""}
                               </Text>
                             </View>
 
                             <View className="flex-row items-center">
-                              <Text className="text-[10px] text-blue-600 font-bold">
-                                {totalSoldQty > 0 ? `Total: ${totalSoldQty}` : "Daily Stats"}
+                              <Text className="text-[11px] text-blue-600 font-extrabold">
+                                {totalSoldQty > 0 ? `Total: ${totalSoldQty}` : "Analytics"}
                               </Text>
-                              <Ionicons name="chevron-forward" size={11} color="#2563EB" style={{ marginLeft: 2 }} />
+                              <Ionicons name="chevron-forward" size={12} color="#2563EB" style={{ marginLeft: 2 }} />
                             </View>
                           </TouchableOpacity>
 
-                          {/* Channel Toggles (Dine-in vs Online Delivery) */}
                           {activeTab === "menu" && (
-                            <View className="flex-row items-center gap-2 mt-2 pt-2 border-t border-slate-100">
+                            <View className="flex-row items-center gap-1.5">
                               <TouchableOpacity
                                 onPress={() => handleToggleChannel(item, "dineIn")}
-                                className={`flex-1 py-1.5 px-2 rounded-xl border flex-row items-center justify-center ${item.isDineInAvailable !== false ? "bg-emerald-50 border-emerald-300" : "bg-slate-100 border-slate-200 opacity-60"
+                                className={`flex-1 py-1.5 px-2 rounded-xl border flex-row items-center justify-center ${item.isDineInAvailable !== false ? "bg-blue-50 border-blue-200" : "bg-slate-50 border-slate-200"
                                   }`}
                               >
-                                <Ionicons name="restaurant-outline" size={13} color={item.isDineInAvailable !== false ? "#059669" : "#64748B"} />
-                                <Text className={`text-[10px] font-black ml-1.5 ${item.isDineInAvailable !== false ? "text-emerald-800" : "text-slate-600"}`}>
-                                  Dine-in: {item.isDineInAvailable !== false ? "ON" : "OFF"}
+                                <View className={`w-1.5 h-1.5 rounded-full mr-1 ${item.isDineInAvailable !== false ? "bg-blue-600" : "bg-slate-300"}`} />
+                                <Text className={`text-[10.5px] font-bold ${item.isDineInAvailable !== false ? "text-blue-700" : "text-slate-400"}`} numberOfLines={1}>
+                                  Dine-in
                                 </Text>
                               </TouchableOpacity>
 
                               <TouchableOpacity
                                 onPress={() => handleToggleChannel(item, "online")}
-                                className={`flex-1 py-1.5 px-2 rounded-xl border flex-row items-center justify-center ${item.isOnlineAvailable !== false ? "bg-orange-50 border-orange-300" : "bg-slate-100 border-slate-200 opacity-60"
+                                className={`flex-1 py-1.5 px-2 rounded-xl border flex-row items-center justify-center ${item.isOnlineAvailable !== false ? "bg-emerald-50 border-emerald-200" : "bg-slate-50 border-slate-200"
                                   }`}
                               >
-                                <Ionicons name="bicycle-outline" size={13} color={item.isOnlineAvailable !== false ? "#EA580C" : "#64748B"} />
-                                <Text className={`text-[10px] font-black ml-1.5 ${item.isOnlineAvailable !== false ? "text-orange-800" : "text-slate-600"}`}>
-                                  Online: {item.isOnlineAvailable !== false ? "ON" : "OFF"}
+                                <View className={`w-1.5 h-1.5 rounded-full mr-1 ${item.isOnlineAvailable !== false ? "bg-emerald-600" : "bg-slate-300"}`} />
+                                <Text className={`text-[10.5px] font-bold ${item.isOnlineAvailable !== false ? "text-emerald-700" : "text-slate-400"}`} numberOfLines={1}>
+                                  Online
+                                </Text>
+                              </TouchableOpacity>
+
+                              <TouchableOpacity
+                                onPress={() => handleToggleChannel(item, "exhibition")}
+                                className={`flex-1 py-1.5 px-2 rounded-xl border flex-row items-center justify-center ${item.isExhibitionAvailable ? "bg-indigo-600 border-indigo-600" : "bg-slate-50 border-slate-200"
+                                  }`}
+                              >
+                                <View className={`w-1.5 h-1.5 rounded-full mr-1 ${item.isExhibitionAvailable ? "bg-white" : "bg-slate-300"}`} />
+                                <Text className={`text-[10.5px] font-bold ${item.isExhibitionAvailable ? "text-white" : "text-slate-400"}`} numberOfLines={1}>
+                                  Exhib
                                 </Text>
                               </TouchableOpacity>
                             </View>
                           )}
-                        </View>
 
-                        {/* Card Action Buttons */}
-                        <View className="flex-row items-center gap-2 mt-2.5 pt-2 border-t border-slate-100">
-                          {item.itemType !== "RAW_MATERIAL" && (
+                          <View className="flex-row items-center gap-2 pt-1 border-t border-slate-100">
+                            {item.itemType !== "RAW_MATERIAL" && (
+                              <TouchableOpacity
+                                onPress={() => handleOpenRecipeModal(item)}
+                                className="flex-1 h-8 bg-slate-50 border border-slate-200 rounded-xl flex-row items-center justify-center"
+                              >
+                                <Ionicons name="list-outline" size={14} color="#2563EB" />
+                                <Text className="text-slate-800 text-[11px] font-bold ml-1.5">
+                                  {item.recipe?.length > 0 ? `Recipe (${item.recipe.length})` : "Add Recipe"}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+
                             <TouchableOpacity
-                              onPress={() => handleOpenRecipeModal(item)}
-                              className="flex-1 bg-blue-600 py-2 rounded-xl flex-row items-center justify-center shadow-xs"
+                              onPress={() => handleOpenEdit(item)}
+                              className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 items-center justify-center"
                             >
-                              <Ionicons name="list-circle-outline" size={14} color="#FFFFFF" />
-                              <Text className="text-white text-xs font-black ml-1">
-                                {item.recipe?.length > 0 ? "Edit Recipe" : "+ Add Recipe"}
-                              </Text>
+                              <Ionicons name="pencil" size={13} color="#2563EB" />
                             </TouchableOpacity>
-                          )}
 
-                          <TouchableOpacity
-                            onPress={() => handleOpenEdit(item)}
-                            className="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200"
-                          >
-                            <Ionicons name="pencil" size={14} color="#2563EB" />
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            onPress={() => handleDeleteItem(item)}
-                            className="px-3 py-2 rounded-xl bg-red-50 border border-red-200"
-                          >
-                            <Ionicons name="trash" size={14} color="#DC2626" />
-                          </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => handleDeleteItem(item)}
+                              className="w-8 h-8 rounded-xl bg-red-50 border border-red-200 items-center justify-center"
+                            >
+                              <Ionicons name="trash-outline" size={13} color="#DC2626" />
+                            </TouchableOpacity>
+                          </View>
                         </View>
                       </View>
                     );
@@ -991,9 +1108,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
             </View>
           )}
 
-          {/* ═══════════════════════════════════════════════════════════════ */}
-          {/* SUB-TAB 3: CENTRAL KITCHEN & STOCK TRANSFERS                   */}
-          {/* ═══════════════════════════════════════════════════════════════ */}
           {activeTab === "transfers" && (
             <View>
               <View className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs mb-3 flex-row items-center justify-between">
@@ -1024,11 +1138,11 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                     <View className="flex-row items-center justify-between mb-2">
                       <View className="flex-row items-center">
                         <View
-                          className={`px-2 py-0.5 rounded-md mr-2 ${trf.type === "DAMAGED_RETURN" ? "bg-red-100" : trf.type === "SUPPLY_DISPATCH" ? "bg-emerald-100" : "bg-blue-100"
+                          className={`px-2 py-0.5 rounded-md mr-2 border ${trf.type === "DAMAGED_RETURN" ? "bg-slate-100 border-slate-300" : trf.type === "SUPPLY_DISPATCH" ? "bg-blue-600 border-blue-600" : "bg-blue-50 border-blue-200"
                             }`}
                         >
                           <Text
-                            className={`text-[9.5px] font-black ${trf.type === "DAMAGED_RETURN" ? "text-red-800" : trf.type === "SUPPLY_DISPATCH" ? "text-emerald-800" : "text-blue-800"
+                            className={`text-[9.5px] font-black ${trf.type === "SUPPLY_DISPATCH" ? "text-white" : trf.type === "DAMAGED_RETURN" ? "text-slate-900" : "text-blue-700"
                               }`}
                           >
                             {trf.type}
@@ -1038,18 +1152,18 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                       </View>
 
                       <View
-                        className={`px-2 py-0.5 rounded-full border ${trf.status === "RECEIVED" ? "bg-emerald-50 border-emerald-300" : trf.status === "DISPATCHED" ? "bg-blue-50 border-blue-300" : "bg-slate-100 border-slate-300"
+                        className={`px-2 py-0.5 rounded-full border ${trf.status === "RECEIVED" ? "bg-blue-50 border-blue-200" : "bg-slate-100 border-slate-200"
                           }`}
                       >
-                        <Text className="text-[10px] font-black text-slate-700">{trf.status}</Text>
+                        <Text className={`text-[10px] font-black ${trf.status === "RECEIVED" ? "text-blue-700" : "text-slate-800"}`}>{trf.status}</Text>
                       </View>
                     </View>
 
-                    <Text className="text-xs text-slate-700 font-semibold mb-2">
+                    <Text className="text-xs text-slate-700 font-semibold mb-1.5">
                       {trf.sourceName} -> {trf.destinationName}
                     </Text>
 
-                    <View className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 mb-2.5">
+                    <View className="bg-slate-50 p-2 rounded-lg border border-slate-100 mb-2">
                       {(trf.items || []).map((it, idx) => (
                         <Text key={idx} className="text-xs text-slate-800 py-0.5">
                           • <Text className="font-bold">{it.name}</Text>: {it.quantity} {it.unit} {it.reason ? `(Reason: ${it.reason})` : ""}
@@ -1058,18 +1172,18 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                     </View>
 
                     {trf.status !== "RECEIVED" && (
-                      <View className="flex-row gap-2 pt-2 border-t border-slate-100">
+                      <View className="flex-row gap-2 pt-1.5 border-t border-slate-100">
                         {trf.status === "PENDING" && (
                           <TouchableOpacity
                             onPress={() => handleUpdateTransferStatus(trf._id, "DISPATCHED")}
-                            className="flex-1 bg-blue-600 py-2 rounded-xl items-center"
+                            className="flex-1 bg-slate-100 border border-slate-300 py-1.5 rounded-lg items-center"
                           >
-                            <Text className="text-white text-xs font-black">Dispatch from Kitchen</Text>
+                            <Text className="text-slate-900 text-xs font-black">Dispatch from Kitchen</Text>
                           </TouchableOpacity>
                         )}
                         <TouchableOpacity
                           onPress={() => handleUpdateTransferStatus(trf._id, "RECEIVED")}
-                          className="flex-1 bg-emerald-600 py-2 rounded-xl items-center shadow-xs"
+                          className="flex-1 bg-blue-600 py-1.5 rounded-lg items-center"
                         >
                           <Text className="text-white text-xs font-black">Mark Received (+ Add Stock)</Text>
                         </TouchableOpacity>
@@ -1081,9 +1195,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
             </View>
           )}
 
-          {/* ═══════════════════════════════════════════════════════════════ */}
-          {/* SUB-TAB 4: PURCHASE ORDER (PO) MANAGEMENT                     */}
-          {/* ═══════════════════════════════════════════════════════════════ */}
           {activeTab === "po" && (
             <View>
               {frequentItems.length > 0 && (
@@ -1136,14 +1247,14 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                         </Text>
                       </View>
                       <View
-                        className={`px-2 py-0.5 rounded-full border ${po.status === "RECEIVED" ? "bg-emerald-50 border-emerald-300" : po.status === "RAISED" ? "bg-blue-50 border-blue-300" : "bg-slate-100 border-slate-300"
+                        className={`px-2 py-0.5 rounded-full border ${po.status === "RECEIVED" ? "bg-blue-50 border-blue-200" : "bg-slate-100 border-slate-200"
                           }`}
                       >
-                        <Text className="text-[10px] font-black text-slate-700">{po.status}</Text>
+                        <Text className={`text-[10px] font-black ${po.status === "RECEIVED" ? "text-blue-700" : "text-slate-800"}`}>{po.status}</Text>
                       </View>
                     </View>
 
-                    <View className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 mb-2">
+                    <View className="bg-slate-50 p-2 rounded-lg border border-slate-100 mb-1.5">
                       {(po.items || []).map((it, idx) => (
                         <View key={idx} className="flex-row justify-between py-0.5">
                           <Text className="text-xs text-slate-800">
@@ -1158,14 +1269,14 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
 
                     <View className="flex-row justify-between items-center py-1">
                       <Text className="text-xs font-bold text-slate-600">Grand Total:</Text>
-                      <Text className="text-sm font-black text-emerald-800">Rs. {po.grandTotal}</Text>
+                      <Text className="text-sm font-black text-blue-700">Rs. {po.grandTotal}</Text>
                     </View>
 
                     {po.status !== "RECEIVED" && (
-                      <View className="flex-row gap-2 pt-2 border-t border-slate-100 mt-2">
+                      <View className="flex-row gap-2 pt-1.5 border-t border-slate-100 mt-1.5">
                         <TouchableOpacity
                           onPress={() => handleUpdatePoStatus(po._id, "RECEIVED")}
-                          className="flex-1 bg-emerald-600 py-2 rounded-xl items-center shadow-xs"
+                          className="flex-1 bg-blue-600 py-1.5 rounded-lg items-center"
                         >
                           <Text className="text-white text-xs font-black">1-Click Receive (+ Increase Stock)</Text>
                         </TouchableOpacity>
@@ -1179,7 +1290,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
         </ResponsiveContainer>
       </ScrollView>
 
-      {/* Floating Action Button (FAB) for quick add on mobile */}
       {!isWide && (
         <TouchableOpacity
           onPress={handleOpenAdd}
@@ -1202,7 +1312,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
         </TouchableOpacity>
       )}
 
-      {/* ── Modal 1: Add / Edit Item Modal ── */}
       <Modal visible={modalVisible} animationType="slide" transparent={true} onRequestClose={() => setModalVisible(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
           <View className="flex-1 bg-black/50 justify-end sm:justify-center items-center p-0 sm:p-4">
@@ -1215,7 +1324,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
               </View>
 
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 30 }}>
-                {/* Item Classification Type */}
                 <Text className="text-xs font-black text-slate-700 mb-1.5 uppercase">Item Type Classification</Text>
                 <View className="flex-row gap-1.5 mb-3">
                   {[
@@ -1248,7 +1356,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
 
                 <View className="flex-row gap-2 mb-3">
                   <View className="flex-1">
-                    <Text className="text-xs font-bold text-slate-700 mb-1">Selling Price (Rs)</Text>
+                    <Text className="text-xs font-bold text-slate-700 mb-1">Shop Selling Price (Rs)</Text>
                     <TextInput
                       className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold"
                       placeholder="0"
@@ -1258,6 +1366,19 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                     />
                   </View>
                   <View className="flex-1">
+                    <Text className="text-xs font-bold text-blue-700 mb-1">Exhibition Price (Rs)</Text>
+                    <TextInput
+                      className="bg-blue-50/70 border border-blue-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold"
+                      placeholder="Optional"
+                      keyboardType="numeric"
+                      value={formExhibitionPrice}
+                      onChangeText={setFormExhibitionPrice}
+                    />
+                  </View>
+                </View>
+
+                <View className="flex-row gap-2 mb-3">
+                  <View className="flex-1">
                     <Text className="text-xs font-bold text-slate-700 mb-1">Cost Price (Rs)</Text>
                     <TextInput
                       className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
@@ -1265,6 +1386,16 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                       keyboardType="numeric"
                       value={formCostPrice}
                       onChangeText={setFormCostPrice}
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-xs font-bold text-slate-700 mb-1">GST Tax (%)</Text>
+                    <TextInput
+                      className="bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
+                      placeholder="0"
+                      keyboardType="numeric"
+                      value={formTaxRate}
+                      onChangeText={setFormTaxRate}
                     />
                   </View>
                 </View>
@@ -1292,7 +1423,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                   </View>
                 </View>
 
-                {/* Measuring Unit */}
                 <View className="mb-3">
                   <Text className="text-xs font-bold text-slate-700 mb-1.5">Measuring Unit</Text>
                   <View className="flex-row flex-wrap gap-1.5">
@@ -1311,15 +1441,21 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                   </View>
                 </View>
 
-                {/* Channel Availability Switches */}
                 <View className="bg-slate-50 p-3 rounded-2xl border border-slate-200 mb-4">
                   <View className="flex-row justify-between items-center mb-2">
                     <Text className="text-xs font-bold text-slate-800">Available for Dine-in</Text>
                     <Switch value={formDineInAvailable} onValueChange={setFormDineInAvailable} trackColor={{ false: "#CBD5E1", true: "#93C5FD" }} thumbColor={formDineInAvailable ? "#2563EB" : "#94A3B8"} />
                   </View>
-                  <View className="flex-row justify-between items-center">
+                  <View className="flex-row justify-between items-center mb-2">
                     <Text className="text-xs font-bold text-slate-800">Available for Online Orders (Swiggy/Zomato)</Text>
-                    <Switch value={formOnlineAvailable} onValueChange={setFormOnlineAvailable} trackColor={{ false: "#CBD5E1", true: "#FDBA74" }} thumbColor={formOnlineAvailable ? "#EA580C" : "#94A3B8"} />
+                    <Switch value={formOnlineAvailable} onValueChange={setFormOnlineAvailable} trackColor={{ false: "#CBD5E1", true: "#93C5FD" }} thumbColor={formOnlineAvailable ? "#2563EB" : "#94A3B8"} />
+                  </View>
+                  <View className="flex-row justify-between items-center pt-2 border-t border-slate-200">
+                    <View className="flex-1 pr-2">
+                      <Text className="text-xs font-bold text-blue-700">Sell in Exhibition / Stall Mode</Text>
+                      <Text className="text-[10px] text-slate-500">Show this item when POS is switched to Exhibition</Text>
+                    </View>
+                    <Switch value={formExhibitionAvailable} onValueChange={setFormExhibitionAvailable} trackColor={{ false: "#CBD5E1", true: "#93C5FD" }} thumbColor={formExhibitionAvailable ? "#2563EB" : "#94A3B8"} />
                   </View>
                 </View>
 
@@ -1332,7 +1468,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* ── Modal 2: Multi-Stage Recipe (BOM) Builder Modal ── */}
       <Modal visible={recipeModalVisible} animationType="slide" transparent={true} onRequestClose={() => setRecipeModalVisible(false)}>
         <View className="flex-1 bg-black/60 justify-center items-center p-3">
           <View style={{ width: "100%", maxWidth: 640, maxHeight: "90%" }} className="bg-white rounded-3xl p-5 shadow-2xl flex-1">
@@ -1418,7 +1553,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
         </View>
       </Modal>
 
-      {/* ── Modal 3: Central Kitchen Transfer Modal ── */}
       <Modal visible={transferModalVisible} animationType="slide" transparent={true} onRequestClose={() => setTransferModalVisible(false)}>
         <View className="flex-1 bg-black/60 justify-center items-center p-3">
           <View style={{ width: "100%", maxWidth: 640, maxHeight: "90%" }} className="bg-white rounded-3xl p-5 shadow-2xl flex-1">
@@ -1485,7 +1619,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
         </View>
       </Modal>
 
-      {/* ── Modal 4: Purchase Order (PO) Modal ── */}
       <Modal visible={poModalVisible} animationType="slide" transparent={true} onRequestClose={() => setPoModalVisible(false)}>
         <View className="flex-1 bg-black/60 justify-center items-center p-3">
           <View style={{ width: "100%", maxWidth: 640, maxHeight: "90%" }} className="bg-white rounded-3xl p-5 shadow-2xl flex-1">
@@ -1545,7 +1678,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
         </View>
       </Modal>
 
-      {/* ── Modal 5: Item Sales & Daily Selling Analytics Modal ── */}
       <Modal
         visible={statsModalVisible}
         animationType="slide"
@@ -1558,7 +1690,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
           </TouchableWithoutFeedback>
 
           <View className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-6 max-h-[88%] shadow-2xl">
-            {/* Header */}
             <View className="flex-row justify-between items-start pb-3 border-b border-gray-200 mb-4">
               <View className="flex-row items-center flex-1 pr-3">
                 <SafeProductImage uri={selectedStatsItem?.imageUrl} />
@@ -1598,7 +1729,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 </View>
               ) : null}
 
-              {/* Daily Selling (Today & Yesterday) Highlight Card */}
               <View style={{ backgroundColor: "#2563EB" }} className="rounded-2xl p-4 mb-3 shadow-sm">
                 <View className="flex-row items-center justify-between mb-2">
                   <View className="flex-row items-center">
@@ -1640,7 +1770,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 </View>
               </View>
 
-              {/* 7-Day Daily Selling History */}
               {Array.isArray(itemStatsData?.stats?.dailyBreakdown) && itemStatsData.stats.dailyBreakdown.length > 0 ? (
                 <View className="bg-white rounded-2xl p-3.5 border border-gray-200 mb-3 shadow-xs">
                   <Text className="text-xs font-extrabold text-gray-800 uppercase tracking-wider mb-2">
@@ -1667,7 +1796,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 </View>
               ) : null}
 
-              {/* 4 Key Performance Metrics Cards */}
               <View className="flex-row gap-2.5 mb-2.5">
                 <View className="flex-1 bg-blue-50 border border-blue-200 rounded-2xl p-3.5">
                   <View className="flex-row items-center justify-between mb-1">
@@ -1734,7 +1862,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 </View>
               </View>
 
-              {/* Pricing & Margin Detail Sheet */}
               <View className="bg-gray-50 rounded-2xl p-4 border border-gray-200 mb-4">
                 <Text className="text-xs font-extrabold text-gray-800 uppercase tracking-wider mb-2.5">
                   Pricing & Margins
@@ -1765,7 +1892,7 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 {itemStatsData?.stats?.totalParcelQuantity > 0 ? (
                   <View className="flex-row justify-between py-1.5 border-b border-gray-200">
                     <Text className="text-xs text-gray-600">
-                      {businessType === "salon" ? "Retail Takeaway Sales" : "Parcel Volume"}
+                      Parcel Volume
                     </Text>
                     <Text className="text-xs font-bold text-gray-800">
                       {itemStatsData.stats.totalParcelQuantity} {selectedStatsItem?.unit || "PCS"}
@@ -1789,7 +1916,6 @@ export default function InventoryScreen({ user, isActive = true, onOpenDrawer, o
                 ) : null}
               </View>
 
-              {/* Quick Actions */}
               <View className="flex-row gap-2.5 mb-2">
                 <TouchableOpacity
                   onPress={() => {

@@ -2,16 +2,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const memoryCache = new Map();
 
-/**
- * Synchronous in-memory lookup for zero-frame-delay initial state hydration.
- */
 export function getMemoryCachedData(key) {
   return memoryCache.has(key) ? memoryCache.get(key) : null;
 }
 
-/**
- * Retrieve cached JSON data immediately from memory (0ms) or AsyncStorage.
- */
 export async function getCachedData(key) {
   if (memoryCache.has(key)) {
     return memoryCache.get(key);
@@ -27,9 +21,6 @@ export async function getCachedData(key) {
   return null;
 }
 
-/**
- * Save data to both memory and AsyncStorage for instant subsequent screen loads.
- */
 export async function setCachedData(key, data) {
   memoryCache.set(key, data);
   try {

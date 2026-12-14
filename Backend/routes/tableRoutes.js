@@ -7,20 +7,16 @@ import { protect } from "../middleware/authMiddleware.js";
 const router = express.Router();
 router.use(protect);
 
-// Predefined tables are intentionally disabled and legacy seeded ones are purged per user specification.
-// Users create their own custom dining areas and tables from scratch.
 const LEGACY_PREDEFINED_TABLES = ["T-01", "T-02", "T-03", "T-04", "AC-01", "AC-02", "AC-03", "R-01", "R-02"];
 const LEGACY_PREDEFINED_AREAS = ["Main Dining", "AC Hall", "Rooftop Garden"];
 
 async function ensureDefaultAreasAndTables(userId) {
   try {
-    // Purge any unoccupied legacy seeded tables/areas so user has a clean slate
     await Table.deleteMany({
       userId,
       tableNo: { $in: LEGACY_PREDEFINED_TABLES },
       status: { $nin: ["OCCUPIED", "BILLED"] },
     });
-    // Check if any tables remain in those legacy areas before deleting areas
     for (const areaName of LEGACY_PREDEFINED_AREAS) {
       const area = await Area.findOne({ userId, name: areaName });
       if (area) {
@@ -36,11 +32,6 @@ async function ensureDefaultAreasAndTables(userId) {
   return areas || [];
 }
 
-// ─────────────────────────────────────────────────────────────
-// AREAS CRUD
-// ─────────────────────────────────────────────────────────────
-
-// GET /api/tables/areas
 router.get("/areas", async (req, res) => {
   try {
     const areas = await ensureDefaultAreasAndTables(req.user._id);
@@ -50,7 +41,6 @@ router.get("/areas", async (req, res) => {
   }
 });
 
-// POST /api/tables/areas
 router.post("/areas", async (req, res) => {
   try {
     const { name, code, serviceChargeRate = 0, color = "#2563EB", description = "" } = req.body;
@@ -75,7 +65,6 @@ router.post("/areas", async (req, res) => {
   }
 });
 
-// PUT /api/tables/areas/:id
 router.put("/areas/:id", async (req, res) => {
   try {
     const { name, code, serviceChargeRate, color, description, isActive } = req.body;
@@ -91,7 +80,6 @@ router.put("/areas/:id", async (req, res) => {
 
     await area.save();
 
-    // Sync updated area name to tables
     if (name !== undefined) {
       await Table.updateMany(
         { areaId: area._id, userId: req.user._id },
@@ -105,7 +93,6 @@ router.put("/areas/:id", async (req, res) => {
   }
 });
 
-// DELETE /api/tables/areas/:id
 router.delete("/areas/:id", async (req, res) => {
   try {
     const tableCount = await Table.countDocuments({ areaId: req.params.id, userId: req.user._id });
@@ -123,11 +110,6 @@ router.delete("/areas/:id", async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────
-// TABLES CRUD & OPERATIONS
-// ─────────────────────────────────────────────────────────────
-
-// GET /api/tables
 router.get("/", async (req, res) => {
   try {
     await ensureDefaultAreasAndTables(req.user._id);
@@ -147,7 +129,6 @@ router.get("/", async (req, res) => {
   }
 });
 
-// POST /api/tables
 router.post("/", async (req, res) => {
   try {
     const { tableNo, areaId, capacity = 4, shape = "square", sortOrder } = req.body;
@@ -187,7 +168,6 @@ router.post("/", async (req, res) => {
   }
 });
 
-// PUT /api/tables/:id
 router.put("/:id", async (req, res) => {
   try {
     const { tableNo, areaId, capacity, shape, status, pax, customerName, customerPhone, notes } = req.body;
@@ -229,7 +209,6 @@ router.put("/:id", async (req, res) => {
   }
 });
 
-// DELETE /api/tables/all/clear
 router.delete("/all/clear", async (req, res) => {
   try {
     const occupiedCount = await Table.countDocuments({
@@ -250,7 +229,6 @@ router.delete("/all/clear", async (req, res) => {
   }
 });
 
-// DELETE /api/tables/:id
 router.delete("/:id", async (req, res) => {
   try {
     const table = await Table.findOne({ _id: req.params.id, userId: req.user._id });
@@ -268,8 +246,6 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
-// POST /api/tables/transfer
-// Move order from sourceTableId to targetTableId
 router.post("/transfer", async (req, res) => {
   try {
     const { sourceTableId, targetTableId } = req.body;
@@ -297,7 +273,6 @@ router.post("/transfer", async (req, res) => {
       });
     }
 
-    // Move state to target
     target.status = source.status;
     target.currentInvoiceId = source.currentInvoiceId;
     target.currentInvoiceNumber = source.currentInvoiceNumber;
@@ -309,7 +284,6 @@ router.post("/transfer", async (req, res) => {
     target.seatedAt = source.seatedAt;
     target.notes = source.notes;
 
-    // Reset source
     source.status = "AVAILABLE";
     source.currentInvoiceId = null;
     source.currentInvoiceNumber = "";
@@ -323,7 +297,6 @@ router.post("/transfer", async (req, res) => {
 
     await Promise.all([source.save(), target.save()]);
 
-    // Update active invoice if linked
     if (target.currentInvoiceId) {
       await Invoice.updateOne(
         { _id: target.currentInvoiceId, userId: req.user._id },
@@ -349,8 +322,6 @@ router.post("/transfer", async (req, res) => {
   }
 });
 
-// POST /api/tables/settle/:id
-// Checkout / Vacate table
 router.post("/settle/:id", async (req, res) => {
   try {
     const table = await Table.findOne({ _id: req.params.id, userId: req.user._id });
@@ -374,7 +345,6 @@ router.post("/settle/:id", async (req, res) => {
   }
 });
 
-// POST /api/tables/reserve/:id
 router.post("/reserve/:id", async (req, res) => {
   try {
     const { guestName, phone, time, cancel } = req.body;

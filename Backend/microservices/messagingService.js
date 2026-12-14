@@ -14,9 +14,6 @@ import { createServiceApp } from "./createServiceApp.js";
 
 process.env.IS_MESSAGING_SERVICE = "true";
 
-/**
- * Async Messaging & Multi-Tenant WhatsApp Microservice (Baileys Sessions + SQS/SNS/SES Worker).
- */
 const app = createServiceApp({
   serviceName: "messaging-service",
   defaultPort: process.env.MESSAGING_SERVICE_PORT || 5004,
@@ -26,7 +23,6 @@ const app = createServiceApp({
     startQueueWorker();
   },
   mountRoutes: (server) => {
-    // Internal microservice-to-microservice bridge (blocked at API Gateway)
     const internalRouter = express.Router();
     internalRouter.post("/jobs", async (req, res) => {
       const { type, payload } = req.body || {};

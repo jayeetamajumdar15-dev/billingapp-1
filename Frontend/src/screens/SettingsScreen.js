@@ -19,15 +19,10 @@ import { Ionicons, FontAwesome, FontAwesome5, MaterialIcons } from "@expo/vector
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api, setApiBaseUrl, getApiBaseUrl } from "../config/api";
-import {
-  checkForAppUpdates,
-  applyOtaUpdate,
-  openApkDownload,
-  CURRENT_APP_VERSION,
-  GITHUB_RELEASES_URL,
-} from "../services/updateService";
 import { printTestSlip, INVOICE_STYLES } from "../utils/receiptPdfGenerator";
 import { useResponsive, ResponsiveContainer } from "../utils/responsive";
+import { THEME } from "../config/theme";
+import ScreenHeader from "../components/ScreenHeader";
 
 export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, onProfileUpdated, initialTab = "profile" }) {
   const { isWide, headerTopPadding } = useResponsive();
@@ -64,7 +59,6 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
   const [defaultServiceTaxRate, setDefaultServiceTaxRate] = useState(
     user?.defaultServiceTaxRate !== undefined ? String(user.defaultServiceTaxRate) : "0"
   );
-  const [businessType, setBusinessType] = useState(user?.businessType || "restaurant");
   const [googleMapLocation, setGoogleMapLocation] = useState(user?.googleMapLocation || "");
   const [invoiceStyle, setInvoiceStyle] = useState(user?.invoiceStyle || "modern_zudio");
   const [saving, setSaving] = useState(false);
@@ -95,7 +89,6 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
   const [pairingPhone, setPairingPhone] = useState(user?.whatsappNumber || user?.phone || "");
   const [pairingCode, setPairingCode] = useState(null);
   const [pairingLoading, setPairingLoading] = useState(false);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [emailChangeStep, setEmailChangeStep] = useState(1);
@@ -140,7 +133,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
         if (opts.showReceiptModalOnSave !== undefined) setShowReceiptModalOnSave(Boolean(opts.showReceiptModalOnSave));
         if (opts.footerNote) setBillFooter(opts.footerNote);
       }
-    } catch {}
+    } catch { }
   };
   const saveBillFormatSettings = async () => {
     setSavingBillFormat(true);
@@ -177,8 +170,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
       }
       Alert.alert(
         "Saved",
-        `Printer & Invoice settings updated! Active style: ${
-          INVOICE_STYLES.find((s) => s.id === invoiceStyle)?.name || invoiceStyle
+        `Printer & Invoice settings updated! Active style: ${INVOICE_STYLES.find((s) => s.id === invoiceStyle)?.name || invoiceStyle
         }`
       );
     } catch {
@@ -247,7 +239,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
           }
         }
       }
-    } catch {}
+    } catch { }
   };
   const handlePullRefresh = async () => {
     setRefreshing(true);
@@ -259,7 +251,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
           onProfileUpdated(res.user);
         }
       }
-    } catch {}
+    } catch { }
     finally {
       setRefreshing(false);
     }
@@ -325,7 +317,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
             `Successfully connected WhatsApp (+${res.phoneNumber || "linked"}). Automatic bills & broadcasts are active!`
           );
         }
-      } catch {}
+      } catch { }
       if (attempts >= 40) {
         clearInterval(interval);
       }
@@ -424,17 +416,17 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
       Alert.alert("Error", "Could not pick image");
     }
   };
-    const handleSaveProfile = async () => {
+  const handleSaveProfile = async () => {
     setSaving(true);
     const thresholdVal = Math.max(1, parseInt(vipInputText || vipVisitThreshold, 10) || 3);
     setVipVisitThreshold(thresholdVal);
     setVipInputText(String(thresholdVal));
-    AsyncStorage.setItem("party_vip_scheme_enabled", String(vipSchemeEnabled)).catch(() => {});
-    AsyncStorage.setItem("party_vip_threshold", String(thresholdVal)).catch(() => {});
+    AsyncStorage.setItem("party_vip_scheme_enabled", String(vipSchemeEnabled)).catch(() => { });
+    AsyncStorage.setItem("party_vip_threshold", String(thresholdVal)).catch(() => { });
     const res = await api.auth.updateProfile({
       name: ownerName.trim() || undefined,
       businessName: businessName.trim(),
-      businessType,
+      businessType: "restaurant",
       email: email.trim() || undefined,
       gstin: gstin.trim() || undefined,
       fssaiNumber: fssaiNumber.trim() || undefined,
@@ -554,119 +546,85 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
       showWaNotice("Failed", res.message || "Could not update password");
     }
   };
-  const handleCheckForUpdates = async () => {
-    setCheckingUpdate(true);
-    try {
-      const update = await checkForAppUpdates(true);
-      if (update && update.hasUpdate) {
-        if (update.type === "ota") {
-          Alert.alert(
-            "Update Ready",
-            "A new in-app update is downloaded! Restart to apply changes now?",
-            [
-              { text: "Later", style: "cancel" },
-              { text: "Restart Now", onPress: applyOtaUpdate },
-            ]
-          );
-        } else {
-          Alert.alert(
-            `New Version ${update.version || CURRENT_APP_VERSION} Available!`,
-            `${update.notes || "A new update is ready for download."}\n\nDirect Download Link:\n${update.apkUrl || GITHUB_RELEASES_URL}`,
-            [
-              { text: "Cancel", style: "cancel" },
-              {
-                text: "Download APK",
-                onPress: () =>
-                  openApkDownload(
-                    update.apkUrl || GITHUB_RELEASES_URL
-                  ),
-              },
-            ]
-          );
-        }
-      } else {
-        Alert.alert("Up to Date", `You are on the latest version (v${CURRENT_APP_VERSION}).`);
-      }
-    } catch {
-      Alert.alert("Update Status", `You are running the latest version (v${CURRENT_APP_VERSION}).`);
-    } finally {
-      setCheckingUpdate(false);
-    }
-  };
+  const pageGutter = isWide ? 24 : 12;
+
   return (
-    <View style={{ flex: 1 }} className="flex-1 bg-slate-50">
-      <View style={{ paddingTop: headerTopPadding }} className="bg-blue-600 px-4 pb-3">
-        <ResponsiveContainer maxWidth={920} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <View className="flex-row items-center">
-          {!isWide && (
-            <TouchableOpacity onPress={onOpenDrawer} className="mr-2">
-              <Ionicons name="menu" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
-          )}
-          {onBack && !isWide ? (
-            <TouchableOpacity
-              onPress={onBack}
-              className="flex-row items-center bg-white/20 px-2.5 py-1 rounded-lg mr-2"
-            >
-              <Ionicons name="arrow-back" size={16} color="#FFFFFF" />
-              <Text className="text-white text-xs font-bold ml-1">Back</Text>
-            </TouchableOpacity>
-          ) : null}
-          <Text className="text-white text-xl font-bold">Settings & Store</Text>
-        </View>
-        <TouchableOpacity
-          onPress={handleSaveProfile}
-          disabled={saving}
-          className="bg-white/20 px-3 py-1.5 rounded-lg flex-row items-center"
-        >
-          {saving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <>
-              <Ionicons name="checkmark-done" size={16} color="#FFFFFF" />
-              <Text className="text-white text-xs font-bold ml-1">Save All</Text>
-            </>
-          )}
-        </TouchableOpacity>
-        </ResponsiveContainer>
-      </View>
-      <View className="bg-blue-700 px-2 py-2">
-        <ResponsiveContainer maxWidth={920} style={{ flexDirection: "row", justifyContent: "space-around" }}>
-        {[
-          { key: "profile", label: "Profile", icon: "storefront-outline" },
-          { key: "printer", label: "Printer & Bills", icon: "print-outline" },
-          { key: "whatsapp", label: "WhatsApp 24/7", icon: "logo-whatsapp" },
-        ].map((tab) => (
+    <View style={{ flex: 1, backgroundColor: THEME.surface }}>
+      <ScreenHeader
+        title="Settings & Store"
+        subtitle="Business Profile, Thermal Printer, Receipt Themes & WhatsApp 24/7"
+        icon="settings"
+        onOpenDrawer={onOpenDrawer}
+        onBack={onBack}
+        rightActions={
           <TouchableOpacity
-            key={tab.key}
-            onPress={() => setActiveTab(tab.key)}
-            className={`flex-row items-center px-3 py-2 rounded-xl ${
-              activeTab === tab.key ? "bg-white shadow-xs" : "bg-transparent"
-            }`}
+            onPress={handleSaveProfile}
+            disabled={saving}
+            style={{
+              backgroundColor: isWide ? THEME.primary : "#FFFFFF",
+              paddingHorizontal: isWide ? 14 : 11,
+              paddingVertical: isWide ? 8 : 6,
+              borderRadius: 10,
+              flexDirection: "row",
+              alignItems: "center",
+            }}
           >
-            <Ionicons
-              name={tab.icon}
-              size={15}
-              color={activeTab === tab.key ? "#2563EB" : "#BFDBFE"}
-            />
-            <Text
-              className={`text-xs font-bold ml-1.5 ${
-                activeTab === tab.key ? "text-blue-700" : "text-blue-100"
-              }`}
-            >
-              {tab.label}
-            </Text>
+            {saving ? (
+              <ActivityIndicator size="small" color={isWide ? "#FFFFFF" : THEME.primary} />
+            ) : (
+              <>
+                <Ionicons name="checkmark-done" size={15} color={isWide ? "#FFFFFF" : THEME.primary} />
+                <Text style={{ color: isWide ? "#FFFFFF" : THEME.primary, fontSize: 12, fontWeight: "800", marginLeft: 5 }}>
+                  Save All
+                </Text>
+              </>
+            )}
           </TouchableOpacity>
-        ))}
+        }
+      />
+
+      <View style={{ backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#E2E8F0", paddingHorizontal: pageGutter, paddingVertical: 10 }}>
+        <ResponsiveContainer maxWidth={1200}>
+          <View className="flex-row bg-slate-100 p-1 rounded-2xl border border-slate-200" style={{ maxWidth: isWide ? 520 : undefined }}>
+            {[
+              { key: "profile", label: "Store Profile", icon: "storefront-outline" },
+              { key: "printer", label: "Printer & Bills", icon: "print-outline" },
+              { key: "whatsapp", label: "WhatsApp 24/7", icon: "logo-whatsapp" },
+            ].map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  onPress={() => setActiveTab(tab.key)}
+                  className={`flex-1 flex-row items-center justify-center px-2.5 py-2 rounded-xl ${active ? "bg-white shadow-xs" : "bg-transparent"}`}
+                >
+                  <Ionicons
+                    name={tab.icon}
+                    size={15}
+                    color={active ? (tab.key === "whatsapp" ? "#059669" : "#2563EB") : "#64748B"}
+                  />
+                  <Text
+                    className={`text-xs font-extrabold ml-1.5 ${
+                      active ? (tab.key === "whatsapp" ? "text-emerald-700" : "text-blue-700") : "text-slate-600"
+                    }`}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </ResponsiveContainer>
       </View>
+
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
       >
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ padding: isWide ? 20 : 14, paddingBottom: 120, flexGrow: 1 }}
+          contentContainerStyle={{ paddingHorizontal: pageGutter, paddingTop: 14, paddingBottom: 80, flexGrow: 1 }}
           showsVerticalScrollIndicator={true}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -680,865 +638,888 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
             />
           }
         >
-        <ResponsiveContainer maxWidth={920}>
-        {activeTab === "profile" && (
-          <View>
-            <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
-              <View className="flex-row items-center justify-between mb-3">
-                <Text className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                  Store Identity & Branding
-                </Text>
-                <View className="bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                  <Text className="text-[10px] text-blue-700 font-bold">Domain: Profile</Text>
-                </View>
-              </View>
-              <View className="items-center mb-4">
-                {logo ? (
-                  <View className="items-center">
-                    <TouchableOpacity onPress={handlePickLogo} className="relative">
-                      <Image
-                        source={{ uri: logo }}
-                        style={{ width: 84, height: 84, borderRadius: 42 }}
-                      />
-                      <View className="absolute bottom-0 right-0 bg-blue-600 w-7 h-7 rounded-full items-center justify-center border-2 border-white">
-                        <Ionicons name="camera" size={14} color="#FFFFFF" />
-                      </View>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setLogo("")} className="mt-2">
-                      <Text className="text-xs text-red-500 font-medium">Remove Logo</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    onPress={handlePickLogo}
-                    className="w-20 h-20 rounded-full bg-blue-50 border-2 border-dashed border-blue-300 items-center justify-center"
-                  >
-                    <Ionicons name="camera" size={26} color="#2563EB" />
-                    <Text className="text-[10px] text-blue-600 font-bold mt-1">Add Logo</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">Owner Name</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm font-semibold"
-                  value={ownerName}
-                  onChangeText={setOwnerName}
-                  placeholder="e.g. Ramesh Kumar"
-                />
-              </View>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">Store / Business Name</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm font-semibold"
-                  value={businessName}
-                  onChangeText={setBusinessName}
-                  placeholder="e.g. Royal Restaurant & Cafe"
-                />
-              </View>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">Registered Phone Number</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-500"
-                  value={user?.phone || ""}
-                  editable={false}
-                />
-              </View>
-              <View className="mb-3">
-                <View className="flex-row items-center justify-between mb-1">
-                  <Text className="text-xs font-bold text-gray-700">Store Email Address</Text>
-                  {user?.email ? (
-                    <TouchableOpacity onPress={openEmailChangeModal}>
-                      <Text className="text-xs font-bold text-blue-600">Reset / Change Email</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-                <TextInput
-                  className={`border border-gray-300 rounded-xl px-4 py-2.5 text-sm ${
-                    user?.email ? "bg-gray-100 text-gray-500" : "bg-gray-100 text-gray-900"
-                  }`}
-                  placeholder="e.g. store@example.com"
-                  value={email}
-                  onChangeText={setEmail}
-                  editable={!user?.email}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-                <Text className="text-[11px] text-gray-400 mt-1">
-                  {user?.email
-                    ? "Verified email — changing it requires password + 6-digit OTP verification."
-                    : "Shown on receipts, digital bills, and used for password recovery."}
-                </Text>
-              </View>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">GSTIN Tax Number</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm"
-                  placeholder="e.g. 19AAACB1234F1Z5"
-                  value={gstin}
-                  onChangeText={setGstin}
-                  autoCapitalize="characters"
-                />
-              </View>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">FSSAI License Number</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm"
-                  placeholder="e.g. 12823019000123"
-                  value={fssaiNumber}
-                  onChangeText={setFssaiNumber}
-                  keyboardType="numeric"
-                />
-                <Text className="text-[10px] text-gray-400 mt-1">Printed on bill header for food safety compliance</Text>
-              </View>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">Default Dine-in Service Tax / Charge (%)</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm"
-                  placeholder="0"
-                  value={defaultServiceTaxRate}
-                  onChangeText={setDefaultServiceTaxRate}
-                  keyboardType="numeric"
-                />
-                <Text className="text-[10px] text-gray-400 mt-1">Default service tax applied when an area doesn't have custom rates</Text>
-              </View>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">UPI ID (for Bill QR Code)</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm"
-                  placeholder="e.g. storename@okaxis"
-                  value={upiId}
-                  onChangeText={setUpiId}
-                />
-              </View>
-              <View className="mb-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">Store Address</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm"
-                  placeholder="Street, City, State, PIN"
-                  value={address}
-                  onChangeText={setAddress}
-                />
-              </View>
-              <View className="mb-3">
-                <View className="flex-row items-center justify-between mb-1">
-                  <Text className="text-xs font-bold text-gray-700">Google Maps Location Link / URL</Text>
-                  {googleMapLocation ? (
-                    <TouchableOpacity
-                      onPress={() => {
-                        const url = googleMapLocation.startsWith("http") ? googleMapLocation : `https://${googleMapLocation}`;
-                        Linking.openURL(url).catch(() => Alert.alert("Error", "Could not open map URL"));
-                      }}
-                    >
-                      <Text className="text-xs font-bold text-blue-600">Test / Open Map ↗</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm"
-                  placeholder="e.g. https://maps.app.goo.gl/xyz or Google Maps share link"
-                  value={googleMapLocation}
-                  onChangeText={setGoogleMapLocation}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <Text className="text-[11px] text-gray-400 mt-1">
-                  Shown on WhatsApp invoice messages and printed bills so customers can find and review your store.
-                </Text>
-              </View>
-              <View className="mb-3 pt-3 border-t border-gray-100">
-                <View className="flex-row items-center justify-between mb-2">
-                  <View className="flex-1 mr-3">
-                    <View className="flex-row items-center gap-1.5">
-                      <Ionicons name="ribbon" size={17} color={vipSchemeEnabled ? "#2563EB" : "#94A3B8"} />
-                      <Text className="text-xs font-bold text-gray-800">VIP Club & Loyalty Scheme</Text>
-                      <View className={`px-2 py-0.5 rounded-full ${vipSchemeEnabled ? "bg-emerald-100" : "bg-gray-200"}`}>
-                        <Text className={`text-[10px] font-extrabold ${vipSchemeEnabled ? "text-emerald-800" : "text-gray-600"}`}>
-                          {vipSchemeEnabled ? "ACTIVE" : "OFF"}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text className="text-[11px] text-gray-500 mt-0.5">
-                      {vipSchemeEnabled
-                        ? "Switch off anytime to disable all VIP perks, auto-discounts and VIP tagging across your store."
-                        : "VIP scheme is currently OFF. Diners will not receive VIP status or automatic discounts."}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={vipSchemeEnabled}
-                    onValueChange={setVipSchemeEnabled}
-                    trackColor={{ false: "#CBD5E1", true: "#93C5FD" }}
-                    thumbColor={vipSchemeEnabled ? "#2563EB" : "#F1F5F9"}
-                  />
-                </View>
-
-                {vipSchemeEnabled ? (
-                  <View className="mt-2 pt-2.5 border-t border-blue-100 bg-blue-50/50 p-3 rounded-xl border border-blue-200">
-                    <View className="flex-row items-center justify-between mb-1">
-                      <Text className="text-xs font-bold text-gray-700">VIP Qualification (Visits)</Text>
-                      <Text className="text-[11px] font-bold text-blue-600">{vipVisitThreshold} Visits</Text>
-                    </View>
-                    <Text className="text-[11px] text-gray-500 mb-2">
-                      Customers reaching this visit count are automatically awarded VIP privileges.
-                    </Text>
-                    <View className="flex-row items-center gap-2">
-                      {[2, 3, 4, 5].map((threshold) => (
-                        <TouchableOpacity
-                          key={threshold}
-                          onPress={() => {
-                            setVipVisitThreshold(threshold);
-                            setVipInputText(String(threshold));
-                          }}
-                          className={`flex-1 py-2 rounded-xl border items-center ${
-                            vipVisitThreshold === threshold
-                              ? "bg-blue-600 border-blue-600 shadow-xs"
-                              : "bg-white border-gray-300"
-                          }`}
-                        >
-                          <Text
-                            className={`text-xs font-bold ${
-                              vipVisitThreshold === threshold ? "text-white" : "text-gray-700"
-                            }`}
-                          >
-                            {threshold}
+          <ResponsiveContainer maxWidth={1200}>
+            {activeTab === "profile" && (
+              <View style={isWide ? { flexDirection: "row", gap: 16, alignItems: "flex-start" } : undefined}>
+                <View style={isWide ? { flex: 1.05 } : undefined}>
+                  <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                    <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
+                      <View className="flex-row items-center">
+                        <View className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-100 items-center justify-center mr-2.5">
+                          <Ionicons name="storefront-outline" size={16} color="#2563EB" />
+                        </View>
+                        <View>
+                          <Text className="text-sm font-extrabold text-slate-900">
+                            Store Identity & Contact
                           </Text>
-                        </TouchableOpacity>
-                      ))}
-                      <TextInput
-                        className="w-14 bg-white border border-gray-300 rounded-xl py-2 text-center text-xs font-bold text-gray-900"
-                        keyboardType="numeric"
-                        placeholder="Custom"
-                        value={vipInputText}
-                        onChangeText={(txt) => {
-                          const clean = txt.replace(/[^0-9]/g, "");
-                          setVipInputText(clean);
-                          const n = parseInt(clean, 10);
-                          if (!isNaN(n) && n >= 1) setVipVisitThreshold(n);
-                        }}
-                        maxLength={3}
-                      />
-                    </View>
-                  </View>
-                ) : (
-                  <View className="mt-1 p-2.5 bg-gray-50 rounded-xl border border-gray-200 flex-row items-center">
-                    <Ionicons name="information-circle-outline" size={17} color="#64748B" />
-                    <Text className="text-[11px] text-gray-600 ml-1.5 flex-1 font-medium">
-                      VIP Scheme is switched off. Diners will not receive VIP discounts at checkout.
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </View>
-            <TouchableOpacity
-              onPress={handleSaveProfile}
-              disabled={saving}
-              className="bg-blue-600 py-3 rounded-xl flex-row items-center justify-center mb-4 shadow-sm"
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
-                  <Text className="text-white font-bold text-sm ml-2">Save Profile Settings</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
-              <View className="flex-row items-center mb-2">
-                <Ionicons name="shield-checkmark-outline" size={18} color="#2563EB" />
-                <Text className="text-sm font-bold text-gray-900 ml-2">Account Security</Text>
-              </View>
-              <Text className="text-xs text-gray-500 mb-3">
-                Protect your billing account with password & OTP-verified email updates.
-              </Text>
-              <View className="flex-row gap-2">
-                <TouchableOpacity
-                  onPress={openEmailChangeModal}
-                  className="flex-1 bg-blue-50 border border-blue-200 py-2.5 px-3 rounded-xl flex-row items-center justify-center"
-                >
-                  <Ionicons name="mail-outline" size={16} color="#1D4ED8" />
-                  <Text className="text-blue-700 font-bold text-xs ml-1.5">Reset / Change Email</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={openPasswordModal}
-                  className="flex-1 bg-slate-100 border border-slate-300 py-2.5 px-3 rounded-xl flex-row items-center justify-center"
-                >
-                  <Ionicons name="key-outline" size={16} color="#334155" />
-                  <Text className="text-slate-700 font-bold text-xs ml-1.5">Change Password</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
-              <View className="flex-row items-center justify-between mb-2">
-                <View className="flex-row items-center flex-1 pr-2">
-                  <Ionicons name="fast-food-outline" size={18} color="#2563EB" />
-                  <Text className="text-sm font-bold text-gray-900 ml-2">
-                    Swiggy / Zomato Webhook (Live Orders)
-                  </Text>
-                </View>
-                <Switch
-                  value={aggregatorEnabled}
-                  onValueChange={setAggregatorEnabled}
-                  trackColor={{ false: "#CBD5E1", true: "#93C5FD" }}
-                  thumbColor={aggregatorEnabled ? "#2563EB" : "#F8FAFC"}
-                />
-              </View>
-              <Text className="text-xs text-gray-500 mb-3">
-                Receive automatic Swiggy & Zomato orders via UrbanPiper or POS Partner webhooks (orders auto-create bills & update stock).
-              </Text>
-              <View className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 mb-3">
-                <Text className="text-[10px] font-bold text-slate-500 uppercase">Your Webhook URL</Text>
-                <Text selectable className="text-[11px] font-mono text-blue-700 mt-0.5">
-                  {`${getApiBaseUrl()}/invoices/webhook/aggregator/${user?._id || "<store-id>"}`}
-                </Text>
-              </View>
-              <View className="mb-2.5">
-                <Text className="text-xs font-bold text-gray-700 mb-1">Outlet / Store ID (Optional)</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2 text-sm"
-                  placeholder="e.g. outlet_8392"
-                  value={aggregatorOutletId}
-                  onChangeText={setAggregatorOutletId}
-                  autoCapitalize="none"
-                />
-              </View>
-              <View className="mb-2">
-                <View className="flex-row items-center justify-between mb-1">
-                  <Text className="text-xs font-bold text-gray-700">Webhook Secret (x-webhook-secret)</Text>
-                  <TouchableOpacity
-                    onPress={() => {
-                      const rnd = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
-                      setAggregatorSecret(`whsec_${rnd}`);
-                    }}
-                  >
-                    <Text className="text-xs font-bold text-blue-600">Generate Secret</Text>
-                  </TouchableOpacity>
-                </View>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2 text-sm font-mono"
-                  placeholder="Paste or generate secret, then Save"
-                  value={aggregatorSecret}
-                  onChangeText={setAggregatorSecret}
-                  autoCapitalize="none"
-                />
-              </View>
-            </View>
-
-            <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                  App Version & Updates
-                </Text>
-                <View className="bg-blue-100 px-2.5 py-0.5 rounded-full">
-                  <Text className="text-[11px] text-blue-700 font-extrabold">Installed: v{CURRENT_APP_VERSION}</Text>
-                </View>
-              </View>
-              <Text className="text-xs text-gray-600 mb-3">
-                Automatic OTA sync and instant APK installation enabled.
-              </Text>
-              <TouchableOpacity
-                onPress={handleCheckForUpdates}
-                disabled={checkingUpdate}
-                className="bg-blue-50 border border-blue-200 py-2.5 rounded-xl flex-row items-center justify-center mb-3"
-              >
-                {checkingUpdate ? (
-                  <ActivityIndicator size="small" color="#2563EB" />
-                ) : (
-                  <>
-                    <Ionicons name="cloud-download-outline" size={18} color="#2563EB" />
-                    <Text className="text-blue-600 font-bold text-xs ml-1.5">Check for App Updates (v{CURRENT_APP_VERSION})</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-
-              <View className="p-3 bg-blue-50/60 rounded-xl border border-blue-100">
-                <View className="flex-row items-center justify-between mb-1">
-                  <Text className="text-xs font-bold text-gray-800">Latest Release: v{CURRENT_APP_VERSION}</Text>
-                  <View className="bg-emerald-100 px-2 py-0.5 rounded-full">
-                    <Text className="text-[10px] font-extrabold text-emerald-800">APK Available</Text>
-                  </View>
-                </View>
-                <Text className="text-[11px] text-gray-500 mb-2">
-                  Direct APK download link for Android:
-                </Text>
-                <TouchableOpacity
-                  onPress={() =>
-                    openApkDownload(GITHUB_RELEASES_URL)
-                  }
-                  className="bg-blue-600 py-2 px-3 rounded-lg flex-row items-center justify-center shadow-sm"
-                >
-                  <Ionicons name="download-outline" size={15} color="#FFFFFF" />
-                  <Text className="text-white text-xs font-bold ml-1.5">Download v{CURRENT_APP_VERSION} APK</Text>
-                </TouchableOpacity>
-                <Text
-                  numberOfLines={1}
-                  className="text-[10px] text-gray-400 mt-1.5 text-center"
-                  selectable
-                >
-                  {GITHUB_RELEASES_URL}
-                </Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              onPress={onLogout}
-              className="w-full bg-red-50 border border-red-200 py-3 rounded-xl items-center mb-8"
-            >
-              <Text className="text-red-600 font-bold text-sm">Logout Account</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-        {activeTab === "printer" && (
-          <View>
-            <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
-              <View className="flex-row items-center justify-between mb-3">
-                <View>
-                  <Text className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                    Select Invoice Style (5-6 Styles)
-                  </Text>
-                  <Text className="text-[11px] text-gray-500 mt-0.5">
-                    Choose visual styling for printed receipts & digital PDFs
-                  </Text>
-                </View>
-                <View className="bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
-                  <Text className="text-[10px] text-indigo-700 font-bold">6 Themes</Text>
-                </View>
-              </View>
-              <View className="gap-2.5 mb-3">
-                {INVOICE_STYLES.map((style) => (
-                  <TouchableOpacity
-                    key={style.id}
-                    onPress={() => setInvoiceStyle(style.id)}
-                    className={`p-3 rounded-xl border flex-row items-center justify-between ${
-                      invoiceStyle === style.id
-                        ? "bg-blue-50 border-blue-600 shadow-xs"
-                        : "bg-gray-50 border-gray-200"
-                    }`}
-                  >
-                    <View className="flex-1 pr-2">
-                      <View className="flex-row items-center mb-0.5">
-                        <Text
-                          className={`text-xs font-bold ${
-                            invoiceStyle === style.id ? "text-blue-900" : "text-gray-800"
-                          }`}
-                        >
-                          {style.name}
-                        </Text>
-                        <View className="bg-gray-200/80 px-1.5 py-0.5 rounded ml-2">
-                          <Text className="text-[9.5px] font-bold text-gray-700">{style.badge}</Text>
+                          <Text className="text-[11px] text-slate-500">
+                            Brand details printed on bills and customer messages
+                          </Text>
                         </View>
                       </View>
-                      <Text className="text-[11px] text-gray-500">{style.description}</Text>
-                    </View>
-                    <View
-                      className={`w-5 h-5 rounded-full border items-center justify-center ${
-                        invoiceStyle === style.id
-                          ? "border-blue-600 bg-blue-600"
-                          : "border-gray-400 bg-white"
-                      }`}
-                    >
-                      {invoiceStyle === style.id ? (
-                        <Ionicons name="checkmark" size={13} color="#FFFFFF" />
-                      ) : null}
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-            <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
-              <View className="flex-row items-center justify-between mb-3">
-                <Text className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                  Printer & Slip Settings
-                </Text>
-                <TouchableOpacity
-                  onPress={saveBillFormatSettings}
-                  disabled={savingBillFormat}
-                  className="bg-blue-600 px-3 py-1.5 rounded-lg flex-row items-center"
-                >
-                  {savingBillFormat ? (
-                    <ActivityIndicator size="small" color="#fff" />
-                  ) : (
-                    <>
-                      <Ionicons name="save-outline" size={13} color="#FFFFFF" />
-                      <Text className="text-white text-xs font-bold ml-1">Save Format</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-              <Text className="text-xs font-bold text-gray-700 mb-2">Print Target / Default Copies</Text>
-              <View className="flex-row gap-2 mb-4">
-                {[
-                  {
-                    key: "both",
-                    label: businessType === "salon" ? "Both (Cust+Slip)" : businessType === "retail" || businessType === "general" ? "Both (Cust+Slip)" : "Both (Cust+KOT)",
-                    icon: "copy-outline",
-                  },
-                  { key: "customer", label: "Customer Only", icon: "receipt-outline" },
-                  {
-                    key: "kot",
-                    label: businessType === "salon" ? "Service Slip" : businessType === "retail" || businessType === "general" ? "Store Slip" : "Cooker KOT",
-                    icon: businessType === "salon" ? "cut-outline" : businessType === "retail" || businessType === "general" ? "newspaper-outline" : "restaurant-outline",
-                  },
-                  { key: "none", label: "No Print", icon: "close-circle-outline" },
-                ].map((t) => (
-                  <TouchableOpacity
-                    key={t.key}
-                    onPress={() => {
-                      setPrintTarget(t.key);
-                      setPreviewTab(t.key === "kot" ? "cooker" : t.key === "customer" ? "customer" : "both");
-                    }}
-                    className={`flex-1 py-2.5 px-1.5 rounded-xl border items-center justify-center ${
-                      printTarget === t.key
-                        ? "bg-blue-600 border-blue-600 shadow-xs"
-                        : "bg-gray-100 border-gray-300"
-                    }`}
-                  >
-                    <Ionicons
-                      name={t.icon}
-                      size={14}
-                      color={printTarget === t.key ? "#FFFFFF" : "#4B5563"}
-                    />
-                    <Text
-                      className={`text-[10.5px] font-bold mt-1 text-center ${
-                        printTarget === t.key ? "text-white" : "text-gray-700"
-                      }`}
-                    >
-                      {t.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text className="text-xs font-bold text-gray-700 mb-2">Paper / Print Width</Text>
-              <View className="flex-row gap-2 mb-4">
-                {["2inch", "3inch", "A4", "A5"].map((size) => (
-                  <TouchableOpacity
-                    key={size}
-                    onPress={() => setPrinterSize(size)}
-                    className={`flex-1 py-2.5 rounded-xl border items-center ${
-                      printerSize === size
-                        ? "bg-blue-600 border-blue-600"
-                        : "bg-gray-100 border-gray-300"
-                    }`}
-                  >
-                    <Text
-                      className={`text-xs font-bold ${
-                        printerSize === size ? "text-white" : "text-gray-700"
-                      }`}
-                    >
-                      {size}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text className="text-xs font-bold text-gray-700 mb-2">Bill Header & Content Toggles</Text>
-              {[
-                { label: "Auto-Print Bill on Save (Launch printer dialog on every invoice)", state: autoPrintBill, set: setAutoPrintBill },
-                { label: "Show Receipt Popup Modal After Billing", state: showReceiptModalOnSave, set: setShowReceiptModalOnSave },
-                { label: "Show Store Logo", state: billShowLogo, set: setBillShowLogo },
-                { label: "Show Bill / Token Number", state: billShowToken, set: setBillShowToken },
-                { label: "Show Customer Phone on Bill", state: billShowPhone, set: setBillShowPhone },
-                { label: "Show Store Email in Header", state: billShowEmail, set: setBillShowEmail },
-                { label: "Show GSTIN in Header", state: billShowGstin, set: setBillShowGstin },
-                { label: "Show Bill Type (Cash Sale / Credit)", state: billShowType, set: setBillShowType },
-                { label: "Print Dynamic UPI Payment QR Code on Bill", state: billShowDynamicQr, set: setBillShowDynamicQr },
-                { label: "Show Google Maps Location on Bill & WhatsApp", state: billShowMapLocation, set: setBillShowMapLocation },
-              ].map(({ label, state, set }) => (
-                <View key={label} className="flex-row items-center justify-between py-2 border-b border-gray-100">
-                  <Text className="text-xs text-gray-800 font-medium flex-1 pr-2">{label}</Text>
-                  <Switch
-                    value={state}
-                    onValueChange={set}
-                    trackColor={{ false: "#D1D5DB", true: "#2563EB" }}
-                    thumbColor={state ? "#FFFFFF" : "#9CA3AF"}
-                  />
-                </View>
-              ))}
-              <View className="mt-3">
-                <Text className="text-xs font-bold text-gray-700 mb-1">Bill Footer Message</Text>
-                <TextInput
-                  className="bg-gray-100 border border-gray-300 rounded-xl px-4 py-2.5 text-sm"
-                  placeholder="Thank you! Visit again."
-                  value={billFooter}
-                  onChangeText={setBillFooter}
-                />
-              </View>
-              <View className="flex-row gap-2 mt-4">
-                <TouchableOpacity
-                  onPress={() => setShowPreview(true)}
-                  className="flex-1 bg-gray-800 py-2.5 rounded-xl flex-row items-center justify-center"
-                >
-                  <Ionicons name="receipt-outline" size={16} color="#FFFFFF" />
-                  <Text className="text-white text-xs font-bold ml-1.5">Preview Receipt</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleTestPrint}
-                  disabled={testingPrinter}
-                  className="flex-1 bg-blue-600 py-2.5 rounded-xl flex-row items-center justify-center"
-                >
-                  {testingPrinter ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <Ionicons name="bluetooth" size={16} color="#FFFFFF" />
-                      <Text className="text-white text-xs font-bold ml-1.5">Test Print Slip</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-              <View className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 mt-3">
-                <View className="flex-row items-center mb-1">
-                  <Ionicons name="information-circle" size={16} color="#2563EB" />
-                  <Text className="text-blue-900 font-bold text-xs ml-1">
-                    Bluetooth Thermal Printer Guide (VEER B41 / Everycom)
-                  </Text>
-                </View>
-                <Text className="text-[11px] text-blue-800 leading-4">
-                  1. Turn ON thermal printer.{"\n"}
-                  2. Open Phone Bluetooth, pair with printer device (PIN is <Text className="font-bold">1234</Text> or <Text className="font-bold">0000</Text>).{"\n"}
-                  3. For instant 1-tap USB & Bluetooth spooling without searching dialogs, install RawBT driver below.
-                </Text>
-                <TouchableOpacity
-                  onPress={() => Linking.openURL("https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter")}
-                  className="bg-emerald-600 py-2.5 rounded-lg items-center mt-2.5 flex-row justify-center shadow-xs"
-                >
-                  <Ionicons name="download-outline" size={14} color="#FFFFFF" />
-                  <Text className="text-white text-xs font-bold ml-1.5">
-                    Install Free VEER B41 Driver (RawBT)
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        )}
-        {activeTab === "whatsapp" && (
-          <View>
-            <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
-              <View className="flex-row items-center justify-between mb-2">
-                <View>
-                  <Text className="text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    WhatsApp 24/7 Multi-Day Sync
-                  </Text>
-                  <Text className="text-[10px] text-gray-500 mt-0.5">
-                    Baileys Multi-Device Persistent Cloud Engine
-                  </Text>
-                </View>
-                <View className="flex-row items-center">
-                  <View
-                    className={`w-2.5 h-2.5 rounded-full mr-1.5 ${
-                      waStatus === "connected"
-                        ? "bg-emerald-500"
-                        : waStatus === "scan_qr"
-                        ? "bg-blue-500"
-                        : "bg-gray-400"
-                    }`}
-                  />
-                  <Text
-                    className={`text-xs font-bold ${
-                      waStatus === "connected"
-                        ? "text-emerald-700"
-                        : waStatus === "scan_qr"
-                        ? "text-blue-700"
-                        : "text-gray-500"
-                    }`}
-                  >
-                    {waStatus === "connected"
-                      ? "Connected & 24/7 Synced"
-                      : waStatus === "scan_qr"
-                      ? "Scan QR Code"
-                      : "Not Linked"}
-                  </Text>
-                </View>
-              </View>
-              {waStatus === "connected" ? (
-                <View className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 mb-2">
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-1 pr-2">
-                      <Text className="text-xs font-bold text-gray-900">
-                        Linked Phone: +{waPhone || user?.whatsappNumber || user?.phone}
-                      </Text>
-                      <Text className="text-[11px] text-gray-600 mt-0.5">
-                        Automatic bill delivery, catalogue distribution and broadcast marketing are active.
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={handleDisconnectWa}
-                      disabled={waLoading}
-                      className="bg-red-100 border border-red-300 px-3 py-1.5 rounded-lg"
-                    >
-                      <Text className="text-red-700 text-xs font-bold">Unlink</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ) : waStatus === "scan_qr" || pairingCode ? (
-                <View className="items-center bg-gray-50 border border-gray-200 rounded-xl p-4">
-                  {waQr ? (
-                    <>
-                      <Text className="text-xs font-bold text-gray-800 mb-2">
-                        Scan this QR code with WhatsApp:
-                      </Text>
-                      <Image
-                        source={{ uri: waQr }}
-                        style={{ width: 220, height: 220, borderRadius: 12, backgroundColor: "#FFFFFF" }}
-                      />
-                      <View className="mt-3 bg-white p-3 rounded-lg border border-gray-200 w-full">
-                        <Text className="text-[11px] text-gray-700 font-medium">1. Open WhatsApp on your phone</Text>
-                        <Text className="text-[11px] text-gray-700 font-medium mt-1">2. Tap Settings (or 3 dots) → Linked Devices</Text>
-                        <Text className="text-[11px] text-gray-700 font-medium mt-1">3. Tap Link a Device and point your camera here</Text>
+                      <View className="bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200">
+                        <Text className="text-[10px] text-blue-700 font-bold">Profile</Text>
                       </View>
-                    </>
-                  ) : (
-                    <View className="py-8 items-center justify-center">
-                      <ActivityIndicator size="large" color="#059669" />
-                      <Text className="text-xs font-bold text-gray-700 mt-3">Connecting to WhatsApp server...</Text>
-                      <Text className="text-[11px] text-gray-500 mt-1">Preparing multi-day sync session</Text>
                     </View>
-                  )}
-                  <View className="flex-row items-center justify-between w-full mt-3">
-                    <TouchableOpacity
-                      onPress={() => handleStartWaLink(true)}
-                      disabled={waLoading}
-                      className="flex-row items-center bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg"
-                    >
-                      <Ionicons name="refresh" size={13} color="#2563EB" />
-                      <Text className="text-[11px] font-bold text-blue-600 ml-1">Refresh QR</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => setShowPairingInput(!showPairingInput)}
-                      className="flex-row items-center bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg"
-                    >
-                      <Ionicons name="keypad-outline" size={13} color="#059669" />
-                      <Text className="text-[11px] font-bold text-emerald-700 ml-1">
-                        {showPairingInput ? "Hide Phone Code" : "Or use Phone Code"}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                  {showPairingInput && (
-                    <View className="mt-3 w-full bg-white p-3 rounded-lg border border-gray-200">
-                      <Text className="text-xs font-bold text-gray-800 mb-1">Link with Phone Number:</Text>
-                      <Text className="text-[11px] text-gray-500 mb-2">Enter 10-digit phone number:</Text>
-                      <View className="flex-row items-center">
-                        <TextInput
-                          className="flex-1 bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-xs text-gray-900"
-                          placeholder="e.g. 9876543210"
-                          placeholderTextColor="#9CA3AF"
-                          value={pairingPhone}
-                          onChangeText={setPairingPhone}
-                          keyboardType="phone-pad"
-                        />
-                        <TouchableOpacity
-                          onPress={handleGetPairingCode}
-                          disabled={pairingLoading}
-                          className="ml-2 bg-emerald-600 px-3 py-2 rounded-lg"
-                        >
-                          {pairingLoading ? (
-                            <ActivityIndicator size="small" color="#FFFFFF" />
-                          ) : (
-                            <Text className="text-white text-xs font-bold">Get Code</Text>
-                          )}
-                        </TouchableOpacity>
-                      </View>
-                      {pairingCode ? (
-                        <View className="mt-3 bg-emerald-50 border border-emerald-300 rounded-lg p-3 items-center">
-                          <Text className="text-[11px] text-emerald-800 font-bold mb-1">
-                            Your WhatsApp Pairing Code:
-                          </Text>
-                          <Text className="text-2xl font-mono font-black text-emerald-900 tracking-widest my-1 select-all">
-                            {pairingCode}
-                          </Text>
-                          <View className="bg-white border border-emerald-200 rounded-lg p-2.5 my-2 w-full">
-                            <Text className="text-[11px] text-gray-800 font-bold mb-0.5">
-                              How to enter in WhatsApp:
-                            </Text>
-                            <Text className="text-[10.5px] text-gray-600 leading-4">
-                              1. Open WhatsApp -> Linked Devices -> Link a Device{"\n"}
-                              2. Tap "Link with phone number instead" at the bottom{"\n"}
-                              3. Type: <Text className="font-mono font-bold text-emerald-900">{pairingCode.replace("-", "")}</Text>
-                            </Text>
-                          </View>
-                          <TouchableOpacity
-                            onPress={() => {
-                              fetchWaStatus();
-                              Alert.alert("Status", "Checking status with WhatsApp servers...");
-                            }}
-                            className="bg-emerald-600 px-4 py-2 rounded-lg flex-row items-center mt-1"
-                          >
-                            <Ionicons name="refresh" size={13} color="#FFFFFF" />
-                            <Text className="text-white text-[11px] font-bold ml-1.5">Check Status</Text>
+                    <View className="items-center my-3">
+                      {logo ? (
+                        <View className="items-center">
+                          <TouchableOpacity onPress={handlePickLogo} className="relative">
+                            <Image
+                              source={{ uri: logo }}
+                              style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 2, borderColor: "#DBEAFE" }}
+                            />
+                            <View className="absolute bottom-0 right-0 bg-blue-600 w-7 h-7 rounded-full items-center justify-center border-2 border-white">
+                              <Ionicons name="camera" size={14} color="#FFFFFF" />
+                            </View>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => setLogo("")} className="mt-2">
+                            <Text className="text-xs text-red-500 font-semibold">Remove Logo</Text>
                           </TouchableOpacity>
                         </View>
-                      ) : null}
+                      ) : (
+                        <TouchableOpacity
+                          onPress={handlePickLogo}
+                          className="w-24 h-24 rounded-full bg-slate-50 border-2 border-dashed border-blue-300 items-center justify-center"
+                        >
+                          <Ionicons name="camera-outline" size={26} color="#2563EB" />
+                          <Text className="text-[10.5px] text-blue-600 font-bold mt-1">Upload Logo</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
-                  )}
-                </View>
-              ) : (
-                <View>
-                  {waError ? (
-                    <View className="bg-red-50 border border-red-200 rounded-xl p-2.5 mb-2.5 flex-row items-center">
-                      <Ionicons name="alert-circle" size={16} color="#DC2626" />
-                      <Text className="text-red-700 text-[11px] font-semibold ml-1.5 flex-1">
-                        {waError}
+                    <View className="mb-3">
+                      <Text className="text-xs font-bold text-slate-700 mb-1.5">Owner Name</Text>
+                      <TextInput
+                        className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-900"
+                        value={ownerName}
+                        onChangeText={setOwnerName}
+                        placeholder="e.g. Ramesh Kumar"
+                        placeholderTextColor="#94A3B8"
+                      />
+                    </View>
+                    <View className="mb-3">
+                      <Text className="text-xs font-bold text-slate-700 mb-1.5">Store / Business Name</Text>
+                      <TextInput
+                        className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-900"
+                        value={businessName}
+                        onChangeText={setBusinessName}
+                        placeholder="e.g. Royal Restaurant & Cafe"
+                        placeholderTextColor="#94A3B8"
+                      />
+                    </View>
+                    <View className="mb-3">
+                      <Text className="text-xs font-bold text-slate-700 mb-1.5">Registered Phone Number</Text>
+                      <TextInput
+                        className="bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-500"
+                        value={user?.phone || ""}
+                        editable={false}
+                      />
+                    </View>
+                    <View className="mb-3">
+                      <View className="flex-row items-center justify-between mb-1.5">
+                        <Text className="text-xs font-bold text-slate-700">Store Email Address</Text>
+                        {user?.email ? (
+                          <TouchableOpacity onPress={openEmailChangeModal}>
+                            <Text className="text-xs font-bold text-blue-600">Reset / Change Email</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                      <TextInput
+                        className={`border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm ${user?.email ? "bg-slate-100 text-slate-500" : "bg-slate-50 text-slate-900"}`}
+                        placeholder="e.g. store@example.com"
+                        placeholderTextColor="#94A3B8"
+                        value={email}
+                        onChangeText={setEmail}
+                        editable={!user?.email}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                      />
+                      <Text className="text-[11px] text-slate-400 mt-1">
+                        {user?.email
+                          ? "Verified email — changing it requires password + 6-digit OTP verification."
+                          : "Shown on receipts, digital bills, and used for password recovery."}
                       </Text>
                     </View>
-                  ) : null}
+                    <View className="mb-3">
+                      <Text className="text-xs font-bold text-slate-700 mb-1.5">Store Address</Text>
+                      <TextInput
+                        className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                        placeholder="Street, City, State, PIN"
+                        placeholderTextColor="#94A3B8"
+                        value={address}
+                        onChangeText={setAddress}
+                      />
+                    </View>
+                    <View className="mb-1">
+                      <View className="flex-row items-center justify-between mb-1.5">
+                        <Text className="text-xs font-bold text-slate-700">Google Maps Location Link / URL</Text>
+                        {googleMapLocation ? (
+                          <TouchableOpacity
+                            onPress={() => {
+                              const url = googleMapLocation.startsWith("http") ? googleMapLocation : `https://${googleMapLocation}`;
+                              Linking.openURL(url).catch(() => Alert.alert("Error", "Could not open map URL"));
+                            }}
+                          >
+                            <Text className="text-xs font-bold text-blue-600">Test / Open Map</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                      <TextInput
+                        className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                        placeholder="e.g. https://maps.app.goo.gl/xyz or Google Maps share link"
+                        placeholderTextColor="#94A3B8"
+                        value={googleMapLocation}
+                        onChangeText={setGoogleMapLocation}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <Text className="text-[11px] text-slate-400 mt-1">
+                        Shown on WhatsApp invoice messages and printed bills so customers can find and review your store.
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={isWide ? { flex: 1 } : undefined}>
+                  <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                    <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
+                      <View className="flex-row items-center">
+                        <View className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-100 items-center justify-center mr-2.5">
+                          <Ionicons name="receipt-outline" size={16} color="#059669" />
+                        </View>
+                        <View>
+                          <Text className="text-sm font-extrabold text-slate-900">
+                            Tax, UPI & VIP Club
+                          </Text>
+                          <Text className="text-[11px] text-slate-500">
+                            Compliance numbers, payment QR & customer loyalty
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                    <View style={isWide ? { flexDirection: "row", gap: 10 } : undefined}>
+                      <View style={isWide ? { flex: 1 } : undefined} className="mb-3">
+                        <Text className="text-xs font-bold text-slate-700 mb-1.5">GSTIN Tax Number</Text>
+                        <TextInput
+                          className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                          placeholder="e.g. 19AAACB1234F1Z5"
+                          placeholderTextColor="#94A3B8"
+                          value={gstin}
+                          onChangeText={setGstin}
+                          autoCapitalize="characters"
+                        />
+                      </View>
+                      <View style={isWide ? { flex: 1 } : undefined} className="mb-3">
+                        <Text className="text-xs font-bold text-slate-700 mb-1.5">FSSAI License Number</Text>
+                        <TextInput
+                          className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                          placeholder="e.g. 12823019000123"
+                          placeholderTextColor="#94A3B8"
+                          value={fssaiNumber}
+                          onChangeText={setFssaiNumber}
+                          keyboardType="numeric"
+                        />
+                      </View>
+                    </View>
+                    <View style={isWide ? { flexDirection: "row", gap: 10 } : undefined}>
+                      <View style={isWide ? { flex: 1 } : undefined} className="mb-3">
+                        <Text className="text-xs font-bold text-slate-700 mb-1.5">Default Service Charge (%)</Text>
+                        <TextInput
+                          className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                          placeholder="0"
+                          placeholderTextColor="#94A3B8"
+                          value={defaultServiceTaxRate}
+                          onChangeText={setDefaultServiceTaxRate}
+                          keyboardType="numeric"
+                        />
+                      </View>
+                      <View style={isWide ? { flex: 1 } : undefined} className="mb-3">
+                        <Text className="text-xs font-bold text-slate-700 mb-1.5">UPI ID (for Bill QR)</Text>
+                        <TextInput
+                          className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                          placeholder="e.g. storename@okaxis"
+                          placeholderTextColor="#94A3B8"
+                          value={upiId}
+                          onChangeText={setUpiId}
+                        />
+                      </View>
+                    </View>
+                    <View className="pt-3 border-t border-slate-100">
+                      <View className="flex-row items-center justify-between mb-2">
+                        <View className="flex-1 mr-3">
+                          <View className="flex-row items-center gap-1.5">
+                            <Ionicons name="ribbon" size={17} color={vipSchemeEnabled ? "#2563EB" : "#94A3B8"} />
+                            <Text className="text-xs font-bold text-slate-800">VIP Club & Loyalty Scheme</Text>
+                            <View className={`px-2 py-0.5 rounded-full ${vipSchemeEnabled ? "bg-emerald-100" : "bg-slate-200"}`}>
+                              <Text className={`text-[10px] font-extrabold ${vipSchemeEnabled ? "text-emerald-800" : "text-slate-600"}`}>
+                                {vipSchemeEnabled ? "ACTIVE" : "OFF"}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text className="text-[11px] text-slate-500 mt-0.5">
+                            {vipSchemeEnabled
+                              ? "Switch off anytime to disable all VIP perks, auto-discounts and VIP tagging across your store."
+                              : "VIP scheme is currently OFF. Diners will not receive VIP status or automatic discounts."}
+                          </Text>
+                        </View>
+                        <Switch
+                          value={vipSchemeEnabled}
+                          onValueChange={setVipSchemeEnabled}
+                          trackColor={{ false: "#CBD5E1", true: "#93C5FD" }}
+                          thumbColor={vipSchemeEnabled ? "#2563EB" : "#F1F5F9"}
+                        />
+                      </View>
+
+                      {vipSchemeEnabled ? (
+                        <View className="mt-2 bg-blue-50/70 p-3 rounded-xl border border-blue-200">
+                          <View className="flex-row items-center justify-between mb-1">
+                            <Text className="text-xs font-bold text-slate-700">VIP Qualification (Visits)</Text>
+                            <Text className="text-[11px] font-bold text-blue-600">{vipVisitThreshold} Visits</Text>
+                          </View>
+                          <Text className="text-[11px] text-slate-500 mb-2">
+                            Customers reaching this visit count are automatically awarded VIP privileges.
+                          </Text>
+                          <View className="flex-row items-center gap-2">
+                            {[2, 3, 4, 5].map((threshold) => (
+                              <TouchableOpacity
+                                key={threshold}
+                                onPress={() => {
+                                  setVipVisitThreshold(threshold);
+                                  setVipInputText(String(threshold));
+                                }}
+                                className={`flex-1 py-2 rounded-xl border items-center ${vipVisitThreshold === threshold
+                                  ? "bg-blue-600 border-blue-600 shadow-xs"
+                                  : "bg-white border-slate-300"
+                                  }`}
+                              >
+                                <Text
+                                  className={`text-xs font-bold ${vipVisitThreshold === threshold ? "text-white" : "text-slate-700"
+                                    }`}
+                                >
+                                  {threshold}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                            <TextInput
+                              className="w-14 bg-white border border-slate-300 rounded-xl py-2 text-center text-xs font-bold text-slate-900"
+                              keyboardType="numeric"
+                              placeholder="Custom"
+                              value={vipInputText}
+                              onChangeText={(txt) => {
+                                const clean = txt.replace(/[^0-9]/g, "");
+                                setVipInputText(clean);
+                                const n = parseInt(clean, 10);
+                                if (!isNaN(n) && n >= 1) setVipVisitThreshold(n);
+                              }}
+                              maxLength={3}
+                            />
+                          </View>
+                        </View>
+                      ) : (
+                        <View className="mt-1 p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex-row items-center">
+                          <Ionicons name="information-circle-outline" size={17} color="#64748B" />
+                          <Text className="text-[11px] text-slate-600 ml-1.5 flex-1 font-medium">
+                            VIP Scheme is switched off. Diners will not receive VIP discounts at checkout.
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+
                   <TouchableOpacity
-                    onPress={() => handleStartWaLink(true)}
-                    disabled={waLoading}
-                    className="bg-emerald-600 py-3 rounded-xl flex-row items-center justify-center shadow-sm"
+                    onPress={handleSaveProfile}
+                    disabled={saving}
+                    className="bg-blue-600 py-3.5 rounded-xl flex-row items-center justify-center mb-4 shadow-sm"
                   >
-                    {waLoading ? (
+                    {saving ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <>
-                        <FontAwesome name="whatsapp" size={18} color="#FFFFFF" />
-                        <Text className="text-white font-bold text-xs ml-2">
-                          Link WhatsApp (QR Code Scan)
-                        </Text>
+                        <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
+                        <Text className="text-white font-bold text-sm ml-2">Save Profile Settings</Text>
                       </>
                     )}
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => setShowPairingInput(!showPairingInput)}
-                    className="mt-2 bg-blue-50 border border-blue-200 py-2.5 rounded-xl flex-row items-center justify-center"
-                  >
-                    <Ionicons name="keypad-outline" size={15} color="#2563EB" />
-                    <Text className="text-blue-700 font-bold text-xs ml-1.5">
-                      {showPairingInput ? "Hide Phone Number Linking" : "Or Link with 10-Digit Phone Number"}
+
+                  <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                    <View className="flex-row items-center mb-2">
+                      <Ionicons name="shield-checkmark-outline" size={18} color="#2563EB" />
+                      <Text className="text-sm font-bold text-slate-900 ml-2">Account Security</Text>
+                    </View>
+                    <Text className="text-xs text-slate-500 mb-3">
+                      Protect your billing account with password & OTP-verified email updates.
                     </Text>
-                  </TouchableOpacity>
-                  {showPairingInput && (
-                    <View className="mt-3 w-full bg-gray-50 p-3 rounded-xl border border-gray-200">
-                      <Text className="text-xs font-bold text-gray-800 mb-1">Link with Phone Number:</Text>
-                      <Text className="text-[11px] text-gray-500 mb-2">Enter 10-digit WhatsApp number to get an 8-digit pairing code:</Text>
-                      <View className="flex-row items-center">
-                        <TextInput
-                          className="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs text-gray-900"
-                          placeholder="e.g. 9876543210"
-                          placeholderTextColor="#9CA3AF"
-                          value={pairingPhone}
-                          onChangeText={setPairingPhone}
-                          keyboardType="phone-pad"
-                        />
+                    <View className="flex-row gap-2">
+                      <TouchableOpacity
+                        onPress={openEmailChangeModal}
+                        className="flex-1 bg-blue-50 border border-blue-200 py-2.5 px-3 rounded-xl flex-row items-center justify-center"
+                      >
+                        <Ionicons name="mail-outline" size={16} color="#1D4ED8" />
+                        <Text className="text-blue-700 font-bold text-xs ml-1.5">Reset / Change Email</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={openPasswordModal}
+                        className="flex-1 bg-slate-100 border border-slate-300 py-2.5 px-3 rounded-xl flex-row items-center justify-center"
+                      >
+                        <Ionicons name="key-outline" size={16} color="#334155" />
+                        <Text className="text-slate-700 font-bold text-xs ml-1.5">Change Password</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                    <View className="flex-row items-center justify-between mb-2">
+                      <View className="flex-row items-center flex-1 pr-2">
+                        <Ionicons name="fast-food-outline" size={18} color="#2563EB" />
+                        <Text className="text-sm font-bold text-slate-900 ml-2">
+                          Swiggy / Zomato Webhook (Live Orders)
+                        </Text>
+                      </View>
+                      <Switch
+                        value={aggregatorEnabled}
+                        onValueChange={setAggregatorEnabled}
+                        trackColor={{ false: "#CBD5E1", true: "#93C5FD" }}
+                        thumbColor={aggregatorEnabled ? "#2563EB" : "#F8FAFC"}
+                      />
+                    </View>
+                    <Text className="text-xs text-slate-500 mb-3">
+                      Receive automatic Swiggy & Zomato orders via UrbanPiper or POS Partner webhooks (orders auto-create bills & update stock).
+                    </Text>
+                    <View className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 mb-3">
+                      <Text className="text-[10px] font-bold text-slate-500 uppercase">Your Webhook URL</Text>
+                      <Text selectable className="text-[11px] font-mono text-blue-700 mt-0.5">
+                        {`${getApiBaseUrl()}/invoices/webhook/aggregator/${user?._id || "<store-id>"}`}
+                      </Text>
+                    </View>
+                    <View className="mb-2.5">
+                      <Text className="text-xs font-bold text-slate-700 mb-1">Outlet / Store ID (Optional)</Text>
+                      <TextInput
+                        className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900"
+                        placeholder="e.g. outlet_8392"
+                        placeholderTextColor="#94A3B8"
+                        value={aggregatorOutletId}
+                        onChangeText={setAggregatorOutletId}
+                        autoCapitalize="none"
+                      />
+                    </View>
+                    <View className="mb-1">
+                      <View className="flex-row items-center justify-between mb-1">
+                        <Text className="text-xs font-bold text-slate-700">Webhook Secret (x-webhook-secret)</Text>
                         <TouchableOpacity
-                          onPress={handleGetPairingCode}
-                          disabled={pairingLoading}
-                          className="ml-2 bg-emerald-600 px-3 py-2 rounded-lg"
+                          onPress={() => {
+                            const rnd = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+                            setAggregatorSecret(`whsec_${rnd}`);
+                          }}
                         >
-                          {pairingLoading ? (
-                            <ActivityIndicator size="small" color="#FFFFFF" />
-                          ) : (
-                            <Text className="text-white text-xs font-bold">Get Code</Text>
-                          )}
+                          <Text className="text-xs font-bold text-blue-600">Generate Secret</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <TextInput
+                        className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-mono text-slate-900"
+                        placeholder="Paste or generate secret, then Save"
+                        placeholderTextColor="#94A3B8"
+                        value={aggregatorSecret}
+                        onChangeText={setAggregatorSecret}
+                        autoCapitalize="none"
+                      />
+                    </View>
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={onLogout}
+                    className="w-full bg-red-50 border border-red-200 py-3.5 rounded-xl flex-row items-center justify-center mb-8"
+                  >
+                    <Ionicons name="log-out-outline" size={17} color="#DC2626" />
+                    <Text className="text-red-600 font-bold text-sm ml-1.5">Logout Account</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+            {activeTab === "printer" && (
+              <View style={isWide ? { flexDirection: "row", gap: 16, alignItems: "flex-start" } : undefined}>
+                <View style={isWide ? { flex: 0.95 } : undefined} className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                  <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
+                    <View className="flex-1 pr-2">
+                      <Text className="text-sm font-extrabold text-slate-900">
+                        Receipt & PDF Themes
+                      </Text>
+                      <Text className="text-[11px] text-slate-500 mt-0.5">
+                        Choose visual styling for printed slips & digital PDFs
+                      </Text>
+                    </View>
+                    <View className="bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-200">
+                      <Text className="text-[10px] text-indigo-700 font-bold">6 Themes</Text>
+                    </View>
+                  </View>
+                  <View className="gap-2.5">
+                    {INVOICE_STYLES.map((style) => (
+                      <TouchableOpacity
+                        key={style.id}
+                        onPress={() => setInvoiceStyle(style.id)}
+                        className={`p-3 rounded-xl border flex-row items-center justify-between ${invoiceStyle === style.id
+                            ? "bg-blue-50 border-blue-600 shadow-xs"
+                            : "bg-slate-50 border-slate-200"
+                          }`}
+                      >
+                        <View className="flex-1 pr-2">
+                          <View className="flex-row items-center flex-wrap gap-1.5 mb-0.5">
+                            <Text
+                              className={`text-xs font-bold ${invoiceStyle === style.id ? "text-blue-900" : "text-slate-800"
+                                }`}
+                            >
+                              {style.name}
+                            </Text>
+                            <View className={`px-1.5 py-0.5 rounded ${invoiceStyle === style.id ? "bg-blue-100" : "bg-slate-200"}`}>
+                              <Text className={`text-[9.5px] font-bold ${invoiceStyle === style.id ? "text-blue-700" : "text-slate-700"}`}>{style.badge}</Text>
+                            </View>
+                          </View>
+                          <Text className="text-[11px] text-slate-500">{style.description}</Text>
+                        </View>
+                        <View
+                          className={`w-5 h-5 rounded-full border items-center justify-center ${invoiceStyle === style.id
+                              ? "border-blue-600 bg-blue-600"
+                              : "border-slate-300 bg-white"
+                            }`}
+                        >
+                          {invoiceStyle === style.id ? (
+                            <Ionicons name="checkmark" size={13} color="#FFFFFF" />
+                          ) : null}
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={isWide ? { flex: 1.15 } : undefined} className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                  <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
+                    <View>
+                      <Text className="text-sm font-extrabold text-slate-900">
+                        Printer & Slip Configuration
+                      </Text>
+                      <Text className="text-[11px] text-slate-500">
+                        Default copies, thermal width & receipt visibility
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={saveBillFormatSettings}
+                      disabled={savingBillFormat}
+                      className="bg-blue-600 px-3.5 py-2 rounded-xl flex-row items-center shadow-xs"
+                    >
+                      {savingBillFormat ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <>
+                          <Ionicons name="save-outline" size={14} color="#FFFFFF" />
+                          <Text className="text-white text-xs font-bold ml-1.5">Save Format</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                  <Text className="text-xs font-bold text-slate-700 mb-2">Print Target / Default Copies</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+                    {[
+                      {
+                        key: "both",
+                        label: "Both (Cust+KOT)",
+                        icon: "copy-outline",
+                      },
+                      { key: "customer", label: "Customer Only", icon: "receipt-outline" },
+                      {
+                        key: "kot",
+                        label: "Cooker KOT",
+                        icon: "restaurant-outline",
+                      },
+                      { key: "none", label: "No Print", icon: "close-circle-outline" },
+                    ].map((t) => (
+                      <TouchableOpacity
+                        key={t.key}
+                        onPress={() => {
+                          setPrintTarget(t.key);
+                          setPreviewTab(t.key === "kot" ? "cooker" : t.key === "customer" ? "customer" : "both");
+                        }}
+                        style={{ flexBasis: isWide ? "23%" : "48%", flexGrow: 1 }}
+                        className={`py-2.5 px-2 rounded-xl border items-center justify-center ${printTarget === t.key
+                            ? "bg-blue-600 border-blue-600 shadow-xs"
+                            : "bg-slate-50 border-slate-200"
+                          }`}
+                      >
+                        <Ionicons
+                          name={t.icon}
+                          size={15}
+                          color={printTarget === t.key ? "#FFFFFF" : "#475569"}
+                        />
+                        <Text
+                          className={`text-[10.5px] font-bold mt-1 text-center ${printTarget === t.key ? "text-white" : "text-slate-700"
+                            }`}
+                        >
+                          {t.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <Text className="text-xs font-bold text-slate-700 mb-2">Paper / Print Width</Text>
+                  <View className="flex-row gap-2 mb-4">
+                    {["2inch", "3inch", "A4", "A5"].map((size) => (
+                      <TouchableOpacity
+                        key={size}
+                        onPress={() => setPrinterSize(size)}
+                        className={`flex-1 py-2.5 rounded-xl border items-center ${printerSize === size
+                            ? "bg-blue-600 border-blue-600 shadow-xs"
+                            : "bg-slate-50 border-slate-200"
+                          }`}
+                      >
+                        <Text
+                          className={`text-xs font-bold ${printerSize === size ? "text-white" : "text-slate-700"
+                            }`}
+                        >
+                          {size}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <Text className="text-xs font-bold text-slate-700 mb-2">Bill Header & Content Toggles</Text>
+                  {[
+                    { label: "Auto-Print Bill on Save (Launch printer dialog on every invoice)", state: autoPrintBill, set: setAutoPrintBill },
+                    { label: "Show Receipt Popup Modal After Billing", state: showReceiptModalOnSave, set: setShowReceiptModalOnSave },
+                    { label: "Show Store Logo", state: billShowLogo, set: setBillShowLogo },
+                    { label: "Show Bill / Token Number", state: billShowToken, set: setBillShowToken },
+                    { label: "Show Customer Phone on Bill", state: billShowPhone, set: setBillShowPhone },
+                    { label: "Show Store Email in Header", state: billShowEmail, set: setBillShowEmail },
+                    { label: "Show GSTIN in Header", state: billShowGstin, set: setBillShowGstin },
+                    { label: "Show Bill Type (Cash Sale / Credit)", state: billShowType, set: setBillShowType },
+                    { label: "Print Dynamic UPI Payment QR Code on Bill", state: billShowDynamicQr, set: setBillShowDynamicQr },
+                    { label: "Show Google Maps Location on Bill & WhatsApp", state: billShowMapLocation, set: setBillShowMapLocation },
+                  ].map(({ label, state, set }) => (
+                    <View key={label} className="flex-row items-center justify-between py-2 border-b border-slate-100">
+                      <Text className="text-xs text-slate-800 font-medium flex-1 pr-2">{label}</Text>
+                      <Switch
+                        value={state}
+                        onValueChange={set}
+                        trackColor={{ false: "#CBD5E1", true: "#2563EB" }}
+                        thumbColor={state ? "#FFFFFF" : "#94A3B8"}
+                      />
+                    </View>
+                  ))}
+                  <View className="mt-3">
+                    <Text className="text-xs font-bold text-slate-700 mb-1.5">Bill Footer Message</Text>
+                    <TextInput
+                      className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900"
+                      placeholder="Thank you! Visit again."
+                      placeholderTextColor="#94A3B8"
+                      value={billFooter}
+                      onChangeText={setBillFooter}
+                    />
+                  </View>
+                  <View className="flex-row gap-2.5 mt-4">
+                    <TouchableOpacity
+                      onPress={() => setShowPreview(true)}
+                      className="flex-1 bg-slate-900 py-3 rounded-xl flex-row items-center justify-center"
+                    >
+                      <Ionicons name="receipt-outline" size={16} color="#FFFFFF" />
+                      <Text className="text-white text-xs font-bold ml-1.5">Preview Receipt</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={handleTestPrint}
+                      disabled={testingPrinter}
+                      className="flex-1 bg-blue-600 py-3 rounded-xl flex-row items-center justify-center"
+                    >
+                      {testingPrinter ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Ionicons name="bluetooth" size={16} color="#FFFFFF" />
+                          <Text className="text-white text-xs font-bold ml-1.5">Test Print Slip</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                  <View className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 mt-3.5">
+                    <View className="flex-row items-center mb-1">
+                      <Ionicons name="information-circle" size={16} color="#2563EB" />
+                      <Text className="text-blue-900 font-bold text-xs ml-1.5">
+                        Bluetooth Thermal Printer Guide (VEER B41 / Everycom)
+                      </Text>
+                    </View>
+                    <Text className="text-[11px] text-blue-800 leading-4">
+                      1. Turn ON thermal printer.{"\n"}
+                      2. Open Phone Bluetooth, pair with printer device (PIN is <Text className="font-bold">1234</Text> or <Text className="font-bold">0000</Text>).{"\n"}
+                      3. For instant 1-tap USB & Bluetooth spooling without searching dialogs, install RawBT driver below.
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => Linking.openURL("https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter")}
+                      className="bg-emerald-600 py-2.5 rounded-xl items-center mt-2.5 flex-row justify-center shadow-xs"
+                    >
+                      <Ionicons name="download-outline" size={14} color="#FFFFFF" />
+                      <Text className="text-white text-xs font-bold ml-1.5">
+                        Install Free VEER B41 Driver (RawBT)
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            )}
+            {activeTab === "whatsapp" && (
+              <View style={isWide ? { flexDirection: "row", gap: 16, alignItems: "flex-start" } : undefined}>
+                <View style={isWide ? { flex: 1.15 } : undefined} className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-xs">
+                  <View className="flex-row items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
+                    <View className="flex-row items-center flex-1 pr-2">
+                      <View className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 items-center justify-center mr-2.5">
+                        <FontAwesome name="whatsapp" size={16} color="#059669" />
+                      </View>
+                      <View>
+                        <Text className="text-sm font-extrabold text-slate-900">
+                          WhatsApp 24/7 Multi-Day Sync
+                        </Text>
+                        <Text className="text-[10.5px] text-slate-500 mt-0.5">
+                          Baileys Multi-Device Persistent Cloud Engine
+                        </Text>
+                      </View>
+                    </View>
+                    <View className="flex-row items-center bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200">
+                      <View
+                        className={`w-2.5 h-2.5 rounded-full mr-1.5 ${waStatus === "connected"
+                            ? "bg-emerald-500"
+                            : waStatus === "reconnecting"
+                              ? "bg-amber-500"
+                              : waStatus === "scan_qr"
+                                ? "bg-blue-500"
+                                : "bg-slate-400"
+                          }`}
+                      />
+                      <Text
+                        className={`text-xs font-bold ${waStatus === "connected"
+                            ? "text-emerald-700"
+                            : waStatus === "reconnecting"
+                              ? "text-amber-700"
+                              : waStatus === "scan_qr"
+                                ? "text-blue-700"
+                                : "text-slate-600"
+                          }`}
+                      >
+                        {waStatus === "connected"
+                          ? "Connected"
+                          : waStatus === "reconnecting"
+                            ? "Reconnecting..."
+                            : waStatus === "scan_qr"
+                              ? "Scan QR Code"
+                              : "Not Linked"}
+                      </Text>
+                    </View>
+                  </View>
+                  {waStatus === "connected" ? (
+                    <View className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 mb-2">
+                      <View className="flex-row items-center justify-between">
+                        <View className="flex-1 pr-2">
+                          <Text className="text-xs font-bold text-slate-900">
+                            Linked Phone: +{waPhone || user?.whatsappNumber || user?.phone}
+                          </Text>
+                          <Text className="text-[11px] text-slate-600 mt-1">
+                            Automatic bill delivery, catalogue distribution and broadcast marketing are active.
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={handleDisconnectWa}
+                          disabled={waLoading}
+                          className="bg-red-100 border border-red-300 px-3 py-1.5 rounded-xl"
+                        >
+                          <Text className="text-red-700 text-xs font-bold">Unlink</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
+                  ) : waStatus === "scan_qr" || pairingCode ? (
+                    <View className="items-center bg-slate-50 border border-slate-200 rounded-xl p-4">
+                      {waQr ? (
+                        <>
+                          <Text className="text-xs font-bold text-slate-800 mb-2">
+                            Scan this QR code with WhatsApp:
+                          </Text>
+                          <Image
+                            source={{ uri: waQr }}
+                            style={{ width: 220, height: 220, borderRadius: 12, backgroundColor: "#FFFFFF" }}
+                          />
+                          <View className="mt-3 bg-white p-3 rounded-xl border border-slate-200 w-full">
+                            <Text className="text-[11px] text-slate-700 font-medium">1. Open WhatsApp on your phone</Text>
+                            <Text className="text-[11px] text-slate-700 font-medium mt-1">2. Tap Settings (or 3 dots) → Linked Devices</Text>
+                            <Text className="text-[11px] text-slate-700 font-medium mt-1">3. Tap Link a Device and point your camera here</Text>
+                          </View>
+                        </>
+                      ) : (
+                        <View className="py-8 items-center justify-center">
+                          <ActivityIndicator size="large" color="#059669" />
+                          <Text className="text-xs font-bold text-slate-700 mt-3">Connecting to WhatsApp server...</Text>
+                          <Text className="text-[11px] text-slate-500 mt-1">Preparing multi-day sync session</Text>
+                        </View>
+                      )}
+                      <View className="flex-row items-center justify-between w-full mt-3">
+                        <TouchableOpacity
+                          onPress={() => handleStartWaLink(true)}
+                          disabled={waLoading}
+                          className="flex-row items-center bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-xl"
+                        >
+                          <Ionicons name="refresh" size={13} color="#2563EB" />
+                          <Text className="text-[11px] font-bold text-blue-600 ml-1">Refresh QR</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => setShowPairingInput(!showPairingInput)}
+                          className="flex-row items-center bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl"
+                        >
+                          <Ionicons name="keypad-outline" size={13} color="#059669" />
+                          <Text className="text-[11px] font-bold text-emerald-700 ml-1">
+                            {showPairingInput ? "Hide Phone Code" : "Or use Phone Code"}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      {showPairingInput && (
+                        <View className="mt-3 w-full bg-white p-3 rounded-xl border border-slate-200">
+                          <Text className="text-xs font-bold text-slate-800 mb-1">Link with Phone Number:</Text>
+                          <Text className="text-[11px] text-slate-500 mb-2">Enter 10-digit phone number:</Text>
+                          <View className="flex-row items-center">
+                            <TextInput
+                              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900"
+                              placeholder="e.g. 9876543210"
+                              placeholderTextColor="#94A3B8"
+                              value={pairingPhone}
+                              onChangeText={setPairingPhone}
+                              keyboardType="phone-pad"
+                            />
+                            <TouchableOpacity
+                              onPress={handleGetPairingCode}
+                              disabled={pairingLoading}
+                              className="ml-2 bg-emerald-600 px-3.5 py-2 rounded-xl"
+                            >
+                              {pairingLoading ? (
+                                <ActivityIndicator size="small" color="#FFFFFF" />
+                              ) : (
+                                <Text className="text-white text-xs font-bold">Get Code</Text>
+                              )}
+                            </TouchableOpacity>
+                          </View>
+                          {pairingCode ? (
+                            <View className="mt-3 bg-emerald-50 border border-emerald-300 rounded-xl p-3 items-center">
+                              <Text className="text-[11px] text-emerald-800 font-bold mb-1">
+                                Your WhatsApp Pairing Code:
+                              </Text>
+                              <Text className="text-2xl font-mono font-black text-emerald-900 tracking-widest my-1 select-all">
+                                {pairingCode}
+                              </Text>
+                              <View className="bg-white border border-emerald-200 rounded-xl p-2.5 my-2 w-full">
+                                <Text className="text-[11px] text-slate-800 font-bold mb-0.5">
+                                  How to enter in WhatsApp:
+                                </Text>
+                                <Text className="text-[10.5px] text-slate-600 leading-4">
+                              1. Open WhatsApp -> Linked Devices -> Link a Device{"\n"}
+                                  2. Tap "Link with phone number instead" at the bottom{"\n"}
+                                  3. Type: <Text className="font-mono font-bold text-emerald-900">{pairingCode.replace("-", "")}</Text>
+                                </Text>
+                              </View>
+                              <TouchableOpacity
+                                onPress={() => {
+                                  fetchWaStatus();
+                                  Alert.alert("Status", "Checking status with WhatsApp servers...");
+                                }}
+                                className="bg-emerald-600 px-4 py-2 rounded-xl flex-row items-center mt-1"
+                              >
+                                <Ionicons name="refresh" size={13} color="#FFFFFF" />
+                                <Text className="text-white text-[11px] font-bold ml-1.5">Check Status</Text>
+                              </TouchableOpacity>
+                            </View>
+                          ) : null}
+                        </View>
+                      )}
+                    </View>
+                  ) : (
+                    <View>
+                      {waError ? (
+                        <View className="bg-red-50 border border-red-200 rounded-xl p-2.5 mb-2.5 flex-row items-center">
+                          <Ionicons name="alert-circle" size={16} color="#DC2626" />
+                          <Text className="text-red-700 text-[11px] font-semibold ml-1.5 flex-1">
+                            {waError}
+                          </Text>
+                        </View>
+                      ) : null}
+                      <TouchableOpacity
+                        onPress={() => handleStartWaLink(true)}
+                        disabled={waLoading}
+                        className="bg-emerald-600 py-3 rounded-xl flex-row items-center justify-center shadow-xs"
+                      >
+                        {waLoading ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <>
+                            <FontAwesome name="whatsapp" size={18} color="#FFFFFF" />
+                            <Text className="text-white font-bold text-xs ml-2">
+                              Link WhatsApp (QR Code Scan)
+                            </Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => setShowPairingInput(!showPairingInput)}
+                        className="mt-2.5 bg-blue-50 border border-blue-200 py-2.5 rounded-xl flex-row items-center justify-center"
+                      >
+                        <Ionicons name="keypad-outline" size={15} color="#2563EB" />
+                        <Text className="text-blue-700 font-bold text-xs ml-1.5">
+                          {showPairingInput ? "Hide Phone Number Linking" : "Or Link with 10-Digit Phone Number"}
+                        </Text>
+                      </TouchableOpacity>
+                      {showPairingInput && (
+                        <View className="mt-3 w-full bg-slate-50 p-3 rounded-xl border border-slate-200">
+                          <Text className="text-xs font-bold text-slate-800 mb-1">Link with Phone Number:</Text>
+                          <Text className="text-[11px] text-slate-500 mb-2">Enter 10-digit WhatsApp number to get an 8-digit pairing code:</Text>
+                          <View className="flex-row items-center">
+                            <TextInput
+                              className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900"
+                              placeholder="e.g. 9876543210"
+                              placeholderTextColor="#94A3B8"
+                              value={pairingPhone}
+                              onChangeText={setPairingPhone}
+                              keyboardType="phone-pad"
+                            />
+                            <TouchableOpacity
+                              onPress={handleGetPairingCode}
+                              disabled={pairingLoading}
+                              className="ml-2 bg-emerald-600 px-3.5 py-2 rounded-xl"
+                            >
+                              {pairingLoading ? (
+                                <ActivityIndicator size="small" color="#FFFFFF" />
+                              ) : (
+                                <Text className="text-white text-xs font-bold">Get Code</Text>
+                              )}
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      )}
+                    </View>
                   )}
                 </View>
-              )}
-            </View>
-          </View>
-        )}
-        </ResponsiveContainer>
+
+                <View style={isWide ? { flex: 0.85 } : undefined} className="bg-slate-900 rounded-2xl p-4 mb-4">
+                  <View className="flex-row items-center mb-3">
+                    <View className="w-8 h-8 rounded-xl bg-emerald-500/20 items-center justify-center mr-2.5">
+                      <Ionicons name="sparkles-outline" size={16} color="#34D399" />
+                    </View>
+                    <View>
+                      <Text className="text-sm font-extrabold text-white">What 24/7 Sync Unlocks</Text>
+                      <Text className="text-[11px] text-slate-400">Runs automatically on cloud workers</Text>
+                    </View>
+                  </View>
+                  {[
+                    { icon: "receipt-outline", title: "Instant Digital Receipts", desc: "Send itemized PDF invoices & UPI links directly after sale." },
+                    { icon: "megaphone-outline", title: "Automated VIP Campaigns", desc: "Reach loyal diners and festival guests from Marketing Hub." },
+                    { icon: "shield-checkmark-outline", title: "Persistent Multi-Day Session", desc: "Remains paired even when your browser or phone restarts." },
+                  ].map((item) => (
+                    <View key={item.title} className="flex-row items-start bg-slate-800/70 rounded-xl p-3 mb-2 border border-slate-700/70">
+                      <Ionicons name={item.icon} size={16} color="#34D399" style={{ marginTop: 2, marginRight: 10 }} />
+                      <View className="flex-1">
+                        <Text className="text-xs font-bold text-white">{item.title}</Text>
+                        <Text className="text-[11px] text-slate-300 mt-0.5 leading-4">{item.desc}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+          </ResponsiveContainer>
         </ScrollView>
       </KeyboardAvoidingView>
       <Modal visible={showPreview} animationType="slide" transparent={true}>
@@ -1592,7 +1573,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                 }}
               >
                 <Text style={{ fontSize: 10.5, fontWeight: "700", color: previewTab === "cooker" ? "#2563EB" : "#6B7280" }}>
-                  {businessType === "salon" ? "Service Slip" : businessType === "retail" || businessType === "general" ? "Store Slip" : "Cooker KOT"}
+                  Cooker KOT
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1665,11 +1646,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                 <View style={{ backgroundColor: "#F8FAFC", borderRadius: 12, padding: 12, borderWidth: 2, borderColor: "#0F172A" }}>
                   <View style={{ alignItems: "center", marginBottom: 6 }}>
                     <Text style={{ fontSize: 10, fontWeight: "900", color: "#0F172A", textTransform: "uppercase", letterSpacing: 1 }}>
-                      {businessType === "salon"
-                        ? "*** SERVICE SLIP / JOB CARD ***"
-                        : businessType === "retail" || businessType === "general"
-                        ? "*** STORE / COUNTER SLIP ***"
-                        : "*** COOKER / KITCHEN KOT ***"}
+                      *** COOKER / KITCHEN KOT ***
                     </Text>
                     <Text style={{ fontSize: 11, fontWeight: "700", color: "#333", marginTop: 2 }}>
                       {businessName || user?.businessName || "MY STORE"}
@@ -1685,11 +1662,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                   <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: "#0F172A", marginVertical: 6 }} />
                   <View style={{ flexDirection: "row", borderBottomWidth: 1, borderColor: "#000", paddingBottom: 3, marginBottom: 4 }}>
                     <Text style={{ fontFamily: "monospace", fontSize: 11, fontWeight: "900", flex: 3 }}>
-                      {businessType === "salon"
-                        ? "SERVICE / PRODUCT"
-                        : businessType === "retail" || businessType === "general"
-                        ? "ITEM / PRODUCT"
-                        : "ORDERED ITEM"}
+                      ORDERED ITEM
                     </Text>
                     <Text style={{ fontFamily: "monospace", fontSize: 11, fontWeight: "900", width: 40, textAlign: "right" }}>QTY</Text>
                   </View>
@@ -1702,11 +1675,7 @@ export default function SettingsScreen({ user, onOpenDrawer, onBack, onLogout, o
                     TOTAL QUANTITY: 1
                   </Text>
                   <Text style={{ fontSize: 10, color: "#666", textAlign: "center", marginTop: 3 }}>
-                    {businessType === "salon"
-                      ? "[ Staff / Stylist Copy - Service Record ]"
-                      : businessType === "retail" || businessType === "general"
-                      ? "[ Store Counter Duplicate Copy ]"
-                      : "[ Kitchen Copy - Prepare Order ]"}
+                    [ Kitchen Copy - Prepare Order ]
                   </Text>
                 </View>
               )}

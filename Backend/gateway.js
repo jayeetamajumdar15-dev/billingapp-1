@@ -127,7 +127,6 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  // Check if target microservice is reachable
   const targetBase = resolveTarget(urlPath);
   let parsedTarget;
   try {
@@ -136,7 +135,6 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 400, { success: false, message: "Invalid request URL" });
   }
 
-  // Attempt proxying to microservice
   const proxyReq = http.request(
     {
       protocol: parsedTarget.protocol,
@@ -163,7 +161,6 @@ const server = http.createServer(async (req, res) => {
   });
 
   proxyReq.on("error", (err) => {
-    // Self-healing fallback: If upstream microservice fails, route seamlessly through in-process app!
     if (!res.headersSent) {
       console.warn(`[Gateway Notice] Upstream at ${targetBase} unreachable (${err.message}). Seamlessly serving via unified core app.`);
       return app(req, res);

@@ -15,8 +15,11 @@ import { api } from "../config/api";
 import { downloadReportFile } from "../utils/reportDownloader";
 import { shareBackendPdf } from "../utils/receiptPdfGenerator";
 import { getCachedData, setCachedData, getMemoryCachedData } from "../utils/localCache";
+import { applyExhibitionInvoiceOverrides } from "../utils/exhibitionStore";
 import { useResponsive, ResponsiveContainer } from "../utils/responsive";
 import { REPORTS_CATALOG, REPORT_CATEGORIES } from "../data/reportsCatalog";
+import { THEME } from "../config/theme";
+import ScreenHeader from "../components/ScreenHeader";
 
 function formatInr(val) {
   const n = Math.round(Number(val) || 0);
@@ -45,6 +48,7 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
 
   const [activeTab, setActiveTab] = useState("overview");
   const [period, setPeriod] = useState("today");
+  const [saleModeFilter, setSaleModeFilter] = useState("ALL");
   const [topDays, setTopDays] = useState(365);
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -82,22 +86,54 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
   const [categorySalesData, setCategorySalesData] = useState(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("All");
 
+  const saleModeQuerySuffix = saleModeFilter !== "ALL" ? `&saleMode=${saleModeFilter}` : "";
+  const saleModeStandaloneParam = saleModeFilter !== "ALL" ? `saleMode=${saleModeFilter}` : "";
+
   const loadData = async () => {
     let hasCached = false;
+    const cacheKey = `reports_sales_${period}_${saleModeFilter}`;
     try {
-      const c = await getCachedData(`reports_sales_${period}`);
+      const c = await getCachedData(cacheKey);
       if (c) {
         setSalesData(c);
         hasCached = true;
       }
       if (!hasCached) setLoading(true);
-      const res = await api.reports.getSales(`period=${period}`);
+      const res = await api.reports.getSales(`period=${period}${saleModeQuerySuffix}`);
       if (res.success) {
-        setSalesData(res);
-        setCachedData(`reports_sales_${period}`, res);
+        const mergedInvoices = await applyExhibitionInvoiceOverrides(res.invoices || []);
+        const filteredInvoices =
+          saleModeFilter === "ALL"
+            ? mergedInvoices
+            : mergedInvoices.filter((inv) =>
+                saleModeFilter === "EXHIBITION"
+                  ? inv.saleMode === "EXHIBITION"
+                  : inv.saleMode !== "EXHIBITION"
+              );
+        const exhibInvoices = mergedInvoices.filter((inv) => inv.saleMode === "EXHIBITION");
+        const shopInvoices = mergedInvoices.filter((inv) => inv.saleMode !== "EXHIBITION");
+        const exhibSales = exhibInvoices.reduce((s, inv) => s + Number(inv.grandTotal || 0), 0);
+        const shopSales = shopInvoices.reduce((s, inv) => s + Number(inv.grandTotal || 0), 0);
+        const normalizedSummary = {
+          ...(res.summary || {}),
+          totalExhibitionSales: res.summary?.totalExhibitionSales || exhibSales,
+          exhibitionOrders: res.summary?.exhibitionOrders || exhibInvoices.length,
+          totalShopSales: res.summary?.totalShopSales ?? shopSales,
+          shopOrders: res.summary?.shopOrders ?? shopInvoices.length,
+        };
+        if (saleModeFilter !== "ALL" && filteredInvoices.length !== mergedInvoices.length) {
+          normalizedSummary.totalSales = filteredInvoices.reduce((s, i) => s + Number(i.grandTotal || 0), 0);
+          normalizedSummary.totalBills = filteredInvoices.length;
+        }
+        const normalizedRes = {
+          ...res,
+          invoices: filteredInvoices,
+          summary: normalizedSummary,
+        };
+        setSalesData(normalizedRes);
+        setCachedData(cacheKey, normalizedRes);
       }
 
-      // Also refresh inventory valuation and parties if needed
       api.items.getAll().then((r) => {
         if (r?.success && Array.isArray(r.items)) {
           setInventoryItems(r.items);
@@ -112,11 +148,11 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
         }
       }).catch(() => { });
 
-      api.reports.getTopItems(`days=${topDays}`).then((r) => {
+      api.reports.getTopItems(topDays, saleModeStandaloneParam).then((r) => {
         if (r?.success) {
           if (Array.isArray(r.topItems)) setTopItemsData(r.topItems);
           if (Array.isArray(r.overallTop)) setOverallTopData(r.overallTop);
-          setCachedData(`reports_topItems_${topDays}`, r);
+          setCachedData(`reports_topItems_${topDays}_${saleModeFilter}`, r);
         }
       }).catch(() => { });
     } catch (e) {
@@ -130,14 +166,14 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
     if (isActive) {
       loadData();
     }
-  }, [period, topDays, isActive]);
+  }, [period, topDays, saleModeFilter, isActive]);
 
   const handleOpenReportViewer = async (report) => {
     setActiveReportModal(report);
     setLoadingReportRun(true);
     setReportResultData(null);
     try {
-      const res = await api.reports.runReport(report.id, `period=${hubPeriod}`);
+      const res = await api.reports.runReport(report.id, `period=${hubPeriod}${saleModeQuerySuffix}`);
       if (res?.success) {
         setReportResultData(res);
       } else {
@@ -153,7 +189,7 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
   const handleDownloadHubReport = async (report, format = "pdf") => {
     setDownloadingReport(true);
     try {
-      const url = api.reports.getExportUrl(report.id, format, `period=${hubPeriod}`);
+      const url = api.reports.getExportUrl(report.id, format, `period=${hubPeriod}${saleModeQuerySuffix}`);
       const filename = `${report.title.replace(/[^a-zA-Z0-9_-]/g, "_")}_${hubPeriod}.${format}`;
       const mime = format === "pdf" ? "application/pdf" : "text/csv";
       await downloadReportFile(url, filename, mime);
@@ -168,7 +204,7 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
     setShowCategoryModal(true);
     setLoadingCategorySales(true);
     try {
-      const res = await api.reports.getCategorySales(365);
+      const res = await api.reports.getCategorySales(365, saleModeStandaloneParam);
       if (res.success) {
         setCategorySalesData(res);
       } else {
@@ -188,8 +224,8 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
     let mimeType = format === "pdf" ? "application/pdf" : "text/csv";
     const timestamp = new Date().toISOString().slice(0, 10);
     if (type === "sales") {
-      url = api.reports.getSalesPdfUrl(`period=${period}`);
-      fileName = `SalesReport_${period}_${timestamp}.pdf`;
+      url = api.reports.getSalesPdfUrl(`period=${period}${saleModeQuerySuffix}`);
+      fileName = `SalesReport_${period}_${saleModeFilter}_${timestamp}.pdf`;
     } else if (type === "inventory") {
       url = api.reports.getInventoryPdfUrl();
       fileName = `InventoryReport_${timestamp}.pdf`;
@@ -228,101 +264,114 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
     )
     : [];
 
+  const pageGutter = isWide ? 24 : 12;
+
   return (
-    <View style={{ flex: 1 }} className="flex-1 bg-slate-50">
-      {/* ── Header ── */}
-      <View style={{ paddingTop: headerTopPadding }} className="bg-blue-600 px-4 pb-3 shadow-sm">
-        <ResponsiveContainer maxWidth={1120} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <View className="flex-row items-center">
-            {!isWide && (
-              <TouchableOpacity onPress={onOpenDrawer} className="mr-3 p-1">
-                <Ionicons name="menu" size={26} color="#FFFFFF" />
-              </TouchableOpacity>
-            )}
-            <View>
-              <Text className="text-white text-lg font-black tracking-wide">
-                Analytics & Reports
-              </Text>
-              <Text className="text-blue-100 text-[10px] font-medium">
-                Real-time metrics, tax compliance & full catalog
-              </Text>
-            </View>
-          </View>
+    <View style={{ flex: 1, backgroundColor: THEME.surface }}>
+      <ScreenHeader
+        title="Analytics & Reports"
+        subtitle="Real-time Metrics, Tax Compliance & 55+ Audit Reports"
+        icon="bar-chart"
+        badge="55+ Reports"
+        onOpenDrawer={onOpenDrawer}
+        onBack={onBack}
+        rightActions={
           <TouchableOpacity
             onPress={loadData}
             disabled={loading}
-            className="bg-white/20 p-2 rounded-xl border border-white/30"
+            style={{
+              backgroundColor: isWide ? "#F1F5F9" : "rgba(255,255,255,0.18)",
+              paddingHorizontal: isWide ? 12 : 10,
+              paddingVertical: isWide ? 8 : 6,
+              borderRadius: 10,
+              flexDirection: "row",
+              alignItems: "center",
+            }}
           >
             {loading ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={isWide ? THEME.primary : "#FFFFFF"} />
             ) : (
-              <Ionicons name="refresh" size={18} color="#FFFFFF" />
+              <>
+                <Ionicons name="refresh" size={15} color={isWide ? THEME.textSecondary : "#FFFFFF"} />
+                {isWide ? (
+                  <Text style={{ color: THEME.textPrimary, fontSize: 12, fontWeight: "700", marginLeft: 5 }}>
+                    Refresh
+                  </Text>
+                ) : null}
+              </>
             )}
           </TouchableOpacity>
+        }
+      />
+
+      <View style={{ backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#E2E8F0" }}>
+        <ResponsiveContainer maxWidth={1200} style={{ paddingHorizontal: pageGutter, paddingVertical: 10, gap: 8 }}>
+          <View style={{ flexDirection: isWide ? "row" : "column", gap: 8, alignItems: isWide ? "center" : "stretch", justifyContent: "space-between" }}>
+            <View style={{ flexDirection: "row", gap: 8, flex: isWide ? 1 : undefined, maxWidth: isWide ? 420 : undefined }}>
+              <TouchableOpacity
+                onPress={() => setActiveTab("overview")}
+                className={`flex-1 py-2.5 px-3 rounded-xl items-center flex-row justify-center border ${
+                  activeTab === "overview" ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"
+                }`}
+              >
+                <Ionicons name="stats-chart" size={14} color={activeTab === "overview" ? "#FFFFFF" : "#64748B"} />
+                <Text className={`text-xs font-extrabold ml-1.5 ${activeTab === "overview" ? "text-white" : "text-slate-700"}`}>
+                  Overview & KPIs
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setActiveTab("hub")}
+                className={`flex-1 py-2.5 px-3 rounded-xl items-center flex-row justify-center border ${
+                  activeTab === "hub" ? "bg-blue-600 border-blue-600" : "bg-slate-50 border-slate-200"
+                }`}
+              >
+                <Ionicons name="folder-open" size={14} color={activeTab === "hub" ? "#FFFFFF" : "#64748B"} />
+                <Text className={`text-xs font-extrabold ml-1.5 ${activeTab === "hub" ? "text-white" : "text-slate-700"}`}>
+                  All Reports (55+)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View className="flex-row bg-slate-100 p-1 rounded-xl border border-slate-200" style={{ minWidth: isWide ? 310 : undefined }}>
+              {[
+                { id: "ALL", label: "All Sales" },
+                { id: "SHOP", label: "Normal Shop" },
+                { id: "EXHIBITION", label: "Exhibition" },
+              ].map((m) => {
+                const active = saleModeFilter === m.id;
+                return (
+                  <TouchableOpacity
+                    key={m.id}
+                    onPress={() => setSaleModeFilter(m.id)}
+                    className={`flex-1 py-1.5 px-2.5 rounded-lg items-center justify-center ${active ? "bg-white shadow-xs" : "bg-transparent"}`}
+                  >
+                    <Text className={`text-xs font-bold ${active ? "text-blue-700" : "text-slate-600"}`}>
+                      {m.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
         </ResponsiveContainer>
       </View>
 
-      {/* ── Clean 2-Tab Navigation Switcher ── */}
-      <View className="bg-white border-b border-slate-200 px-3 py-2">
-        <ResponsiveContainer maxWidth={1120} style={{ flexDirection: "row" }}>
-          <TouchableOpacity
-            onPress={() => setActiveTab("overview")}
-            className={`flex-1 py-2.5 rounded-xl items-center flex-row justify-center mx-1 transition-all ${activeTab === "overview" ? "bg-blue-600 shadow-xs" : "bg-slate-100"
-              }`}
-          >
-            <Ionicons
-              name="stats-chart"
-              size={15}
-              color={activeTab === "overview" ? "#FFFFFF" : "#64748B"}
-            />
-            <Text
-              className={`text-xs font-black ml-1.5 ${activeTab === "overview" ? "text-white" : "text-slate-700"
-                }`}
-            >
-              Overview & KPIs
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setActiveTab("hub")}
-            className={`flex-1 py-2.5 rounded-xl items-center flex-row justify-center mx-1 transition-all ${activeTab === "hub" ? "bg-blue-600 shadow-xs" : "bg-slate-100"
-              }`}
-          >
-            <Ionicons
-              name="folder-open"
-              size={15}
-              color={activeTab === "hub" ? "#FFFFFF" : "#64748B"}
-            />
-            <Text
-              className={`text-xs font-black ml-1.5 ${activeTab === "hub" ? "text-white" : "text-slate-700"
-                }`}
-            >
-              All Reports (55+)
-            </Text>
-          </TouchableOpacity>
-        </ResponsiveContainer>
-      </View>
-
-      {/* ── Main Content Area ── */}
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: isWide ? 20 : 14, paddingBottom: 120, flexGrow: 1 }}
+        contentContainerStyle={{ paddingHorizontal: pageGutter, paddingTop: 14, paddingBottom: 80, flexGrow: 1 }}
         showsVerticalScrollIndicator={true}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={loadData} />}
       >
-        <ResponsiveContainer maxWidth={1120}>
-          {/* ═══════════════════════════════════════════════════════════════ */}
-          {/* TAB 1: OVERVIEW & KPIS (CLEAN & UNCLUTTERED)                  */}
-          {/* ═══════════════════════════════════════════════════════════════ */}
+        <ResponsiveContainer maxWidth={1200}>
           {activeTab === "overview" && (
             <View>
-              {/* Period Selector Pills */}
-              <View className="flex-row gap-1.5 mb-4 bg-white p-1.5 rounded-2xl border border-slate-200">
+              <View className="flex-row gap-1.5 mb-3.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs">
                 {[
                   { id: "today", label: "Today" },
                   { id: "yesterday", label: "Yesterday" },
-                  { id: "week", label: "Last 7 Days" },
+                  { id: "week", label: "7 Days" },
                   { id: "month", label: "This Month" },
                   { id: "365", label: "Yearly" },
                 ].map((p) => {
@@ -331,13 +380,9 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                     <TouchableOpacity
                       key={p.id}
                       onPress={() => setPeriod(p.id)}
-                      className={`flex-1 py-2 rounded-xl items-center justify-center ${isSelected ? "bg-blue-600 shadow-xs" : "bg-transparent"
-                        }`}
+                      className={`flex-1 py-2 rounded-xl items-center justify-center ${isSelected ? "bg-blue-600" : "bg-transparent"}`}
                     >
-                      <Text
-                        className={`text-xs font-bold ${isSelected ? "text-white" : "text-slate-600"
-                          }`}
-                      >
+                      <Text className={`text-xs font-extrabold ${isSelected ? "text-white" : "text-slate-600"}`}>
                         {p.label}
                       </Text>
                     </TouchableOpacity>
@@ -345,244 +390,286 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                 })}
               </View>
 
-              {/* 4 Clean Hero KPI Cards */}
-              <View className="flex-row gap-2.5 mb-2.5">
-                <View className="flex-1 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs">
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-[11px] font-bold text-slate-500 uppercase">Gross Sales</Text>
-                    <Ionicons name="cash-outline" size={16} color="#2563EB" />
-                  </View>
-                  <Text className="text-xl font-black text-slate-900 mt-1">
-                    Rs. {formatInr(salesData?.summary?.totalSales)}
-                  </Text>
-                  <Text className="text-[10px] text-slate-400 mt-0.5">
-                    {salesData?.summary?.totalBills || 0} Bills Generated
-                  </Text>
-                </View>
-
-                <View className="flex-1 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs">
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-[11px] font-bold text-slate-500 uppercase">Discounts</Text>
-                    <Ionicons name="pricetag-outline" size={16} color="#059669" />
-                  </View>
-                  <Text className="text-xl font-black text-emerald-600 mt-1">
-                    Rs. {formatInr(salesData?.summary?.totalDiscount)}
-                  </Text>
-                  <Text className="text-[10px] text-slate-400 mt-0.5">
-                    Diner Savings Given
-                  </Text>
-                </View>
-              </View>
-
-              {/* Payment Split & Tax Row */}
-              <View className="flex-row gap-2 mb-3">
-                <View className="flex-1 bg-emerald-50/80 p-3 rounded-xl border border-emerald-200">
-                  <Text className="text-[10px] font-bold text-emerald-800">Cash Collected</Text>
-                  <Text className="text-sm font-black text-emerald-950 mt-0.5">
-                    Rs. {formatInr(salesData?.summary?.totalCash)}
-                  </Text>
-                </View>
-                <View className="flex-1 bg-blue-50/80 p-3 rounded-xl border border-blue-200">
-                  <Text className="text-[10px] font-bold text-blue-800">UPI Received</Text>
-                  <Text className="text-sm font-black text-blue-950 mt-0.5">
-                    Rs. {formatInr(salesData?.summary?.totalUpi)}
-                  </Text>
-                </View>
-                <View className="flex-1 bg-slate-100 p-3 rounded-xl border border-slate-300">
-                  <Text className="text-[10px] font-bold text-slate-700">GST Collected</Text>
-                  <Text className="text-sm font-black text-slate-900 mt-0.5">
-                    Rs. {formatInr(salesData?.summary?.totalTax)}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Channel Distribution (Dine-in / Swiggy / Zomato) */}
-              <View className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs mb-4">
-                <Text className="text-xs font-black text-slate-800 mb-2 uppercase tracking-wide">
-                  Order Channels Breakdown
-                </Text>
-                <View className="flex-row gap-2">
-                  <View className="flex-1 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                    <Text className="text-[10px] font-bold text-slate-600">Dine-in / Counter</Text>
-                    <Text className="text-sm font-black text-slate-900 mt-0.5">
-                      Rs. {formatInr(salesData?.summary?.totalCounter)}
-                    </Text>
-                    <Text className="text-[10px] text-slate-400">
-                      {salesData?.summary?.counterOrders || 0} orders
-                    </Text>
-                  </View>
-                  <View className="flex-1 bg-orange-50/70 p-2.5 rounded-xl border border-orange-200">
-                    <Text className="text-[10px] font-bold text-orange-700">Swiggy Delivery</Text>
-                    <Text className="text-sm font-black text-orange-950 mt-0.5">
-                      Rs. {formatInr(salesData?.summary?.totalSwiggy)}
-                    </Text>
-                    <Text className="text-[10px] text-orange-600">
-                      {salesData?.summary?.swiggyOrders || 0} orders
-                    </Text>
-                  </View>
-                  <View className="flex-1 bg-red-50/70 p-2.5 rounded-xl border border-red-200">
-                    <Text className="text-[10px] font-bold text-red-700">Zomato Delivery</Text>
-                    <Text className="text-sm font-black text-red-950 mt-0.5">
-                      Rs. {formatInr(salesData?.summary?.totalZomato)}
-                    </Text>
-                    <Text className="text-[10px] text-red-600">
-                      {salesData?.summary?.zomatoOrders || 0} orders
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Quick Export Strip (Single Row, 0 Clutter) */}
-              <View className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs mb-4 flex-row items-center justify-between">
-                <View className="flex-1 mr-3">
-                  <Text className="text-xs font-black text-slate-900">
-                    Instant Official PDF Exports
-                  </Text>
-                  <Text className="text-[10px] text-slate-500">
-                    Generate formatted A4 audit reports for {period.toUpperCase()}
-                  </Text>
-                </View>
-                <View className="flex-row gap-2">
-                  <TouchableOpacity
-                    onPress={() => handleDownloadGeneral("sales", "pdf")}
-                    disabled={downloading}
-                    className="bg-red-600 px-3 py-2 rounded-xl flex-row items-center shadow-xs"
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+                {[
+                  {
+                    label: "Gross Sales",
+                    value: `Rs. ${formatInr(salesData?.summary?.totalSales)}`,
+                    sub: `${salesData?.summary?.totalBills || 0} Bills Generated`,
+                    icon: "cash-outline",
+                    color: "#0F172A",
+                    iconColor: "#2563EB",
+                    bg: "#EFF6FF",
+                  },
+                  {
+                    label: "Discounts Given",
+                    value: `Rs. ${formatInr(salesData?.summary?.totalDiscount)}`,
+                    sub: "VIP & Bill Savings",
+                    icon: "pricetag-outline",
+                    color: "#059669",
+                    iconColor: "#059669",
+                    bg: "#ECFDF5",
+                  },
+                  {
+                    label: "Cash Collected",
+                    value: `Rs. ${formatInr(salesData?.summary?.totalCash)}`,
+                    sub: "Counter Drawer",
+                    icon: "wallet-outline",
+                    color: "#0F172A",
+                    iconColor: "#D97706",
+                    bg: "#FFFBEB",
+                  },
+                  {
+                    label: "UPI Received",
+                    value: `Rs. ${formatInr(salesData?.summary?.totalUpi)}`,
+                    sub: `GST: Rs. ${formatInr(salesData?.summary?.totalTax)}`,
+                    icon: "qr-code-outline",
+                    color: "#2563EB",
+                    iconColor: "#4F46E5",
+                    bg: "#EEF2FF",
+                  },
+                ].map((kpi) => (
+                  <View
+                    key={kpi.label}
+                    style={{
+                      flex: 1,
+                      minWidth: isWide ? 190 : "47%",
+                      backgroundColor: "#FFFFFF",
+                      borderRadius: 18,
+                      padding: 14,
+                      borderWidth: 1,
+                      borderColor: "#E2E8F0",
+                    }}
+                    className="shadow-xs"
                   >
-                    <Ionicons name="document-text" size={14} color="#FFFFFF" />
-                    <Text className="text-white text-xs font-extrabold ml-1.5">Sales PDF</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => handleDownloadGeneral("parties", "pdf")}
-                    disabled={downloading}
-                    className="bg-blue-600 px-3 py-2 rounded-xl flex-row items-center shadow-xs"
-                  >
-                    <Ionicons name="people" size={14} color="#FFFFFF" />
-                    <Text className="text-white text-xs font-extrabold ml-1.5">Ledger PDF</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Overall Top Selling Items Banner */}
-              <View className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs mb-4">
-                <View className="flex-row items-center justify-between mb-3">
-                  <View className="flex-row items-center">
-                    <Ionicons name="trophy" size={18} color="#EAB308" />
-                    <Text className="text-xs font-black text-slate-900 ml-1.5 uppercase tracking-wider">
-                      Top Selling Dishes
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={handleOpenCategorySales}
-                    className="bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 flex-row items-center"
-                  >
-                    <Text className="text-[11px] font-bold text-blue-700">Category Breakdown</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {(!Array.isArray(overallTopData) || overallTopData.length === 0) ? (
-                  <View className="py-4 items-center">
-                    <Text className="text-xs text-slate-400">No dish sales recorded yet in this period</Text>
-                  </View>
-                ) : (
-                  (Array.isArray(overallTopData) ? overallTopData : []).slice(0, 4).map((it, idx) => (
-                    <View
-                      key={idx}
-                      className="flex-row items-center justify-between py-2 border-b border-slate-100 last:border-b-0"
-                    >
-                      <View className="flex-row items-center flex-1 pr-2">
-                        <View
-                          style={{
-                            backgroundColor: idx === 0 ? "#EAB308" : idx === 1 ? "#94A3B8" : idx === 2 ? "#B45309" : "#F1F5F9",
-                            width: 22,
-                            height: 22,
-                            borderRadius: 11,
-                            alignItems: "center",
-                            justifyContent: "center",
-                            marginRight: 8,
-                          }}
-                        >
-                          <Text style={{ fontSize: 10, fontWeight: "900", color: idx < 3 ? "#FFFFFF" : "#64748B" }}>
-                            {idx + 1}
-                          </Text>
-                        </View>
-                        <View className="flex-1">
-                          <Text className="text-xs font-bold text-slate-900" numberOfLines={1}>
-                            {it.name || "Item"}
-                          </Text>
-                          <Text className="text-[10px] text-slate-500">
-                            {it.category ? `${it.category} • ` : ""}Sold: <Text className="font-extrabold text-blue-700">{it.totalQty} units</Text>
-                          </Text>
-                        </View>
+                    <View className="flex-row items-center justify-between mb-1.5">
+                      <Text className="text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider" numberOfLines={1}>
+                        {kpi.label}
+                      </Text>
+                      <View style={{ backgroundColor: kpi.bg }} className="w-7 h-7 rounded-xl items-center justify-center">
+                        <Ionicons name={kpi.icon} size={15} color={kpi.iconColor} />
                       </View>
-                      <View className="items-end">
+                    </View>
+                    <Text style={{ color: kpi.color }} className="text-xl font-black" numberOfLines={1}>
+                      {kpi.value}
+                    </Text>
+                    <Text className="text-[10.5px] text-slate-400 font-semibold mt-0.5" numberOfLines={1}>
+                      {kpi.sub}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={isWide ? { flexDirection: "row", gap: 12, marginBottom: 14 } : { gap: 10, marginBottom: 12 }}>
+                <View style={isWide ? { flex: 1.3 } : undefined} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                  <View className="flex-row items-center justify-between mb-2.5">
+                    <Text className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                      Channels & Order Modes
+                    </Text>
+                    <Text className="text-[11px] font-bold text-slate-400">
+                      Shop vs Exhibition · Online
+                    </Text>
+                  </View>
+                  <View className="flex-row gap-2 mb-2.5">
+                    <View className="flex-1 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                      <Text className="text-[10px] font-bold text-slate-500">Normal Shop</Text>
+                      <Text className="text-sm font-black text-slate-900 mt-0.5">
+                        Rs. {formatInr(salesData?.summary?.totalShopSales)}
+                      </Text>
+                      <Text className="text-[10px] text-slate-400">{salesData?.summary?.shopOrders || 0} bills</Text>
+                    </View>
+                    <View className="flex-1 bg-indigo-50 p-2.5 rounded-xl border border-indigo-200">
+                      <Text className="text-[10px] font-bold text-indigo-700">Exhibition / Stall</Text>
+                      <Text className="text-sm font-black text-indigo-900 mt-0.5">
+                        Rs. {formatInr(salesData?.summary?.totalExhibitionSales)}
+                      </Text>
+                      <Text className="text-[10px] text-indigo-600">{salesData?.summary?.exhibitionOrders || 0} bills</Text>
+                    </View>
+                  </View>
+                  <View className="flex-row gap-2">
+                    <View className="flex-1 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                      <Text className="text-[10px] font-bold text-slate-600">Counter / Dine-in</Text>
+                      <Text className="text-xs font-black text-slate-900 mt-0.5">
+                        Rs. {formatInr(salesData?.summary?.totalCounter)}
+                      </Text>
+                      <Text className="text-[10px] text-slate-400">{salesData?.summary?.counterOrders || 0} orders</Text>
+                    </View>
+                    <View className="flex-1 bg-orange-50/70 p-2.5 rounded-xl border border-orange-200">
+                      <Text className="text-[10px] font-bold text-orange-700">Swiggy</Text>
+                      <Text className="text-xs font-black text-orange-950 mt-0.5">
+                        Rs. {formatInr(salesData?.summary?.totalSwiggy)}
+                      </Text>
+                      <Text className="text-[10px] text-orange-600">{salesData?.summary?.swiggyOrders || 0} orders</Text>
+                    </View>
+                    <View className="flex-1 bg-red-50/70 p-2.5 rounded-xl border border-red-200">
+                      <Text className="text-[10px] font-bold text-red-700">Zomato</Text>
+                      <Text className="text-xs font-black text-red-950 mt-0.5">
+                        Rs. {formatInr(salesData?.summary?.totalZomato)}
+                      </Text>
+                      <Text className="text-[10px] text-red-600">{salesData?.summary?.zomatoOrders || 0} orders</Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={isWide ? { flex: 0.85 } : undefined} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs justify-between">
+                  <View>
+                    <Text className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                      Official PDF Exports
+                    </Text>
+                    <Text className="text-[11px] text-slate-500 mt-0.5">
+                      Download formatted A4 reports ({period.toUpperCase()})
+                    </Text>
+                  </View>
+                  <View className="gap-2 mt-3">
+                    <TouchableOpacity
+                      onPress={() => handleDownloadGeneral("sales", "pdf")}
+                      disabled={downloading}
+                      className="bg-slate-900 py-2.5 px-3.5 rounded-xl flex-row items-center justify-between"
+                    >
+                      <View className="flex-row items-center">
+                        <Ionicons name="document-text" size={15} color="#FFFFFF" />
+                        <Text className="text-white text-xs font-extrabold ml-2">Download Sales PDF</Text>
+                      </View>
+                      <Ionicons name="download-outline" size={15} color="#94A3B8" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleDownloadGeneral("parties", "pdf")}
+                      disabled={downloading}
+                      className="bg-blue-600 py-2.5 px-3.5 rounded-xl flex-row items-center justify-between"
+                    >
+                      <View className="flex-row items-center">
+                        <Ionicons name="people" size={15} color="#FFFFFF" />
+                        <Text className="text-white text-xs font-extrabold ml-2">Customer Ledger PDF</Text>
+                      </View>
+                      <Ionicons name="download-outline" size={15} color="#BFDBFE" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleDownloadGeneral("inventory", "pdf")}
+                      disabled={downloading}
+                      className="bg-emerald-600 py-2.5 px-3.5 rounded-xl flex-row items-center justify-between"
+                    >
+                      <View className="flex-row items-center">
+                        <Ionicons name="cube" size={15} color="#FFFFFF" />
+                        <Text className="text-white text-xs font-extrabold ml-2">Inventory Stock PDF</Text>
+                      </View>
+                      <Ionicons name="download-outline" size={15} color="#A7F3D0" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+
+              <View style={isWide ? { flexDirection: "row", gap: 12, alignItems: "flex-start" } : undefined}>
+                <View style={isWide ? { flex: 1 } : undefined} className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs mb-4">
+                  <View className="flex-row items-center justify-between mb-3">
+                    <View className="flex-row items-center">
+                      <Ionicons name="trophy" size={18} color="#EAB308" />
+                      <Text className="text-xs font-black text-slate-900 ml-1.5 uppercase tracking-wider">
+                        Top Selling Dishes
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={handleOpenCategorySales}
+                      className="bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 flex-row items-center"
+                    >
+                      <Text className="text-[11px] font-bold text-blue-700">Categories</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {(!Array.isArray(overallTopData) || overallTopData.length === 0) ? (
+                    <View className="py-6 items-center">
+                      <Text className="text-xs text-slate-400">No dish sales recorded yet in this period</Text>
+                    </View>
+                  ) : (
+                    (Array.isArray(overallTopData) ? overallTopData : []).slice(0, 6).map((it, idx) => (
+                      <View
+                        key={idx}
+                        className="flex-row items-center justify-between py-2.5 border-b border-slate-100 last:border-b-0"
+                      >
+                        <View className="flex-row items-center flex-1 pr-2">
+                          <View
+                            style={{
+                              backgroundColor: idx === 0 ? "#EAB308" : idx === 1 ? "#94A3B8" : idx === 2 ? "#B45309" : "#F1F5F9",
+                              width: 24,
+                              height: 24,
+                              borderRadius: 12,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              marginRight: 10,
+                            }}
+                          >
+                            <Text style={{ fontSize: 10.5, fontWeight: "900", color: idx < 3 ? "#FFFFFF" : "#64748B" }}>
+                              {idx + 1}
+                            </Text>
+                          </View>
+                          <View className="flex-1">
+                            <Text className="text-xs font-extrabold text-slate-900" numberOfLines={1}>
+                              {it.name || "Item"}
+                            </Text>
+                            <Text className="text-[10.5px] text-slate-500">
+                              {it.category ? `${it.category} · ` : ""}Sold: <Text className="font-extrabold text-blue-700">{it.totalQty} units</Text>
+                            </Text>
+                          </View>
+                        </View>
                         <Text className="text-xs font-black text-emerald-700">
                           Rs. {formatInr(it.totalRevenue)}
                         </Text>
                       </View>
-                    </View>
-                  ))
-                )}
-              </View>
-
-              {/* Recent Invoices List */}
-              <View className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden mb-6">
-                <View className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex-row justify-between items-center">
-                  <Text className="text-xs font-black text-slate-700 uppercase tracking-wide">
-                    Recent Bills ({salesData?.invoices?.length || 0})
-                  </Text>
-                  <Text className="text-[10px] text-slate-400 font-bold">Tap bill for details</Text>
+                    ))
+                  )}
                 </View>
 
-                {(salesData?.invoices || []).length === 0 ? (
-                  <View className="py-8 items-center">
-                    <Ionicons name="receipt-outline" size={32} color="#CBD5E1" />
-                    <Text className="text-xs text-slate-400 mt-2">No bills generated in this period</Text>
+                <View style={isWide ? { flex: 1.1 } : undefined} className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden mb-6">
+                  <View className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex-row justify-between items-center">
+                    <Text className="text-xs font-black text-slate-800 uppercase tracking-wide">
+                      Recent Bills ({salesData?.invoices?.length || 0})
+                    </Text>
+                    <Text className="text-[10px] text-slate-400 font-bold">Tap bill for details</Text>
                   </View>
-                ) : (
-                  (salesData?.invoices || []).slice(0, 10).map((inv) => (
-                    <TouchableOpacity
-                      key={inv._id}
-                      activeOpacity={0.8}
-                      onPress={() => setSelectedInvoice(inv)}
-                      className="px-4 py-2.5 border-b border-slate-100 flex-row items-center justify-between active:bg-blue-50/50"
-                    >
-                      <View className="flex-1 mr-2">
-                        <View className="flex-row items-center">
-                          <Text className="text-xs font-black text-slate-900">
-                            Bill #{inv.invoiceNumber}
-                          </Text>
-                          <View className="bg-slate-100 px-1.5 py-0.5 rounded ml-2">
-                            <Text className="text-[9px] font-bold text-slate-600">
-                              {inv.paymentMode}
+
+                  {(salesData?.invoices || []).length === 0 ? (
+                    <View className="py-10 items-center">
+                      <Ionicons name="receipt-outline" size={32} color="#CBD5E1" />
+                      <Text className="text-xs text-slate-400 mt-2">No bills generated in this period</Text>
+                    </View>
+                  ) : (
+                    (salesData?.invoices || []).slice(0, 10).map((inv) => (
+                      <TouchableOpacity
+                        key={inv._id}
+                        activeOpacity={0.8}
+                        onPress={() => setSelectedInvoice(inv)}
+                        className="px-4 py-2.5 border-b border-slate-100 flex-row items-center justify-between active:bg-blue-50/50"
+                      >
+                        <View className="flex-1 mr-2">
+                          <View className="flex-row items-center">
+                            <Text className="text-xs font-black text-slate-900">
+                              Bill #{inv.invoiceNumber}
                             </Text>
+                            <View className="bg-slate-100 px-1.5 py-0.5 rounded ml-2">
+                              <Text className="text-[9px] font-bold text-slate-600">{inv.paymentMode}</Text>
+                            </View>
                           </View>
+                          <Text className="text-xs text-slate-600 mt-0.5" numberOfLines={1}>
+                            {inv.partyName || "Walk-in Guest"}
+                          </Text>
                         </View>
-                        <Text className="text-xs text-slate-700 mt-0.5" numberOfLines={1}>
-                          {inv.partyName || "Walk-in Guest"}
-                        </Text>
-                      </View>
-                      <View className="items-end">
-                        <Text className="text-xs font-black text-slate-900">
-                          Rs. {formatInr(inv.grandTotal)}
-                        </Text>
-                        <Text className="text-[9px] text-emerald-600 font-bold">
-                          {inv.paymentStatus || "PAID"}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  ))
-                )}
+                        <View className="items-end">
+                          <Text className="text-xs font-black text-slate-900">
+                            Rs. {formatInr(inv.grandTotal)}
+                          </Text>
+                          <Text className="text-[9.5px] text-emerald-600 font-bold">
+                            {inv.paymentStatus || "PAID"}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))
+                  )}
+                </View>
               </View>
             </View>
           )}
 
-          {/* ═══════════════════════════════════════════════════════════════ */}
-          {/* TAB 2: ALL REPORTS (55+) DIRECTORY (CLEAN ACCORDION CATALOG)  */}
-          {/* ═══════════════════════════════════════════════════════════════ */}
           {activeTab === "hub" && (
             <View>
-              {/* Clean Search Input & Period Bar */}
               <View className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs mb-3">
                 <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 mb-2.5">
                   <Ionicons name="search" size={17} color="#64748B" />
@@ -600,7 +687,6 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                   ) : null}
                 </View>
 
-                {/* Period Selector Pills */}
                 <View className="flex-row gap-1">
                   {[
                     { id: "today", label: "Today" },
@@ -614,7 +700,7 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                       <TouchableOpacity
                         key={p.id}
                         onPress={() => setHubPeriod(p.id)}
-                        className={`flex-1 py-1.5 rounded-lg items-center justify-center ${isSelected ? "bg-slate-900" : "bg-slate-100"
+                        className={`flex-1 py-1.5 rounded-lg items-center justify-center ${isSelected ? "bg-blue-600" : "bg-slate-100"
                           }`}
                       >
                         <Text
@@ -629,7 +715,6 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                 </View>
               </View>
 
-              {/* ── If User is Searching: Show Flat Compact Results List ── */}
               {isSearching ? (
                 <View className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden mb-6 p-3">
                   <Text className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
@@ -680,9 +765,7 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                   )}
                 </View>
               ) : (
-                /* ── If Not Searching: Show Clean Featured + 7 Category Accordions ── */
                 <View>
-                  {/* Featured / Most Used Quick Access */}
                   <View className="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 mb-3.5">
                     <View className="flex-row items-center justify-between mb-2">
                       <View className="flex-row items-center">
@@ -732,7 +815,6 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                     ))}
                   </View>
 
-                  {/* 7 Clean Categorized Accordions (Zero clutter!) */}
                   <Text className="text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2 ml-1">
                     Report Folders by Category (55 Reports)
                   </Text>
@@ -746,7 +828,6 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                         key={category.id}
                         className="bg-white rounded-2xl border border-slate-200 shadow-xs mb-2.5 overflow-hidden"
                       >
-                        {/* Category Header Row (Tap to expand/collapse) */}
                         <TouchableOpacity
                           activeOpacity={0.8}
                           onPress={() => setExpandedCategory(isExpanded ? null : category.id)}
@@ -780,7 +861,6 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                           </View>
                         </TouchableOpacity>
 
-                        {/* Expanded Reports List */}
                         {isExpanded && (
                           <View className="p-3">
                             {catReports.map((report) => (
@@ -834,7 +914,6 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
         </ResponsiveContainer>
       </ScrollView>
 
-      {/* ── Modal 1: Bill Detail Modal ── */}
       <Modal visible={!!selectedInvoice} animationType="slide" transparent={true} onRequestClose={() => setSelectedInvoice(null)}>
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: isWide ? "center" : "flex-end", alignItems: isWide ? "center" : "stretch", padding: isWide ? 24 : 0 }}>
           <TouchableOpacity
@@ -922,7 +1001,6 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
         </View>
       </Modal>
 
-      {/* ── Modal 2: Category Sales Per Day Modal ── */}
       <Modal
         visible={showCategoryModal}
         animationType="slide"
@@ -1003,7 +1081,6 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
         </View>
       </Modal>
 
-      {/* ── Modal 3: Report Results Runner Modal ── */}
       <Modal
         visible={Boolean(activeReportModal)}
         transparent
@@ -1069,30 +1146,35 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                   </View>
                 )}
 
-                <View className="border border-gray-200 rounded-2xl overflow-hidden mb-4 bg-white shadow-xs">
+                <View className="border border-slate-200 rounded-2xl overflow-hidden mb-4 bg-white shadow-xs">
                   <View className="bg-slate-900 flex-row px-3 py-2.5">
-                    {(reportResultData.columns || []).map((col) => (
-                      <Text
-                        key={col?.key || Math.random()}
-                        style={{
-                          flex: 1,
-                          textAlign: col?.align || "left",
-                          color: "#FFFFFF",
-                          fontSize: 11,
-                          fontWeight: "800",
-                        }}
-                        numberOfLines={1}
-                      >
-                        {col?.label || ""}
-                      </Text>
-                    ))}
+                    {(reportResultData.columns || []).map((col, cIdx) => {
+                      const k = String(col?.key || "").toLowerCase();
+                      const flexWeight = (k === "rank" || k === "pax") ? 0.55 : (k === "visits" || k === "pastvisits" || k === "orders" || k === "totalbills" || k === "billno" || k === "share") ? 0.85 : (k === "name" || k === "customer" || k === "partyname" || k === "type" || k === "kpi") ? 1.5 : 1;
+                      return (
+                        <Text
+                          key={col?.key || `col_hdr_${cIdx}`}
+                          style={{
+                            flex: flexWeight,
+                            textAlign: col?.align || "left",
+                            color: "#FFFFFF",
+                            fontSize: 10.5,
+                            fontWeight: "800",
+                            paddingHorizontal: 3,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {col?.label || ""}
+                        </Text>
+                      );
+                    })}
                   </View>
 
                   {(!reportResultData.rows || !Array.isArray(reportResultData.rows) || reportResultData.rows.length === 0) ? (
                     <View className="py-8 items-center justify-center">
                       <Ionicons name="file-tray-outline" size={28} color="#94A3B8" />
                       <Text className="text-xs text-gray-400 mt-2 font-medium">
-                        No transactions recorded for this period.
+                        No records found for this period.
                       </Text>
                     </View>
                   ) : (
@@ -1106,23 +1188,28 @@ export default function ReportsScreen({ isActive = true, onOpenDrawer, onBack })
                         }}
                         className="flex-row items-center px-3 py-2.5"
                       >
-                        {(reportResultData.columns || []).map((col) => (
-                          <Text
-                            key={col?.key || Math.random()}
-                            style={{
-                              flex: 1,
-                              textAlign: col?.align || "left",
-                              color: "#1E293B",
-                              fontSize: 11,
-                              fontWeight: col?.align === "right" ? "700" : "500",
-                            }}
-                            numberOfLines={1}
-                          >
-                            {row && col?.key && row[col.key] !== undefined && row[col.key] !== null
-                              ? String(row[col.key])
-                              : "--"}
-                          </Text>
-                        ))}
+                        {(reportResultData.columns || []).map((col, cIdx) => {
+                          const k = String(col?.key || "").toLowerCase();
+                          const flexWeight = (k === "rank" || k === "pax") ? 0.55 : (k === "visits" || k === "pastvisits" || k === "orders" || k === "totalbills" || k === "billno" || k === "share") ? 0.85 : (k === "name" || k === "customer" || k === "partyname" || k === "type" || k === "kpi") ? 1.5 : 1;
+                          return (
+                            <Text
+                              key={col?.key || `col_cell_${cIdx}`}
+                              style={{
+                                flex: flexWeight,
+                                textAlign: col?.align || "left",
+                                color: "#1E293B",
+                                fontSize: 11,
+                                fontWeight: col?.align === "right" ? "700" : "500",
+                                paddingHorizontal: 3,
+                              }}
+                              numberOfLines={1}
+                            >
+                              {row && col?.key && row[col.key] !== undefined && row[col.key] !== null
+                                ? String(row[col.key])
+                                : "--"}
+                            </Text>
+                          );
+                        })}
                       </View>
                     ))
                   )}

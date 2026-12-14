@@ -57,7 +57,6 @@ export default function DynamicUpiQrModal({
     >
       <View className="flex-1 bg-black/60 items-center justify-center p-4">
         <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center border border-slate-100">
-          {/* Header */}
           <View className="w-full flex-row items-center justify-between mb-3">
             <View className="flex-row items-center">
               <View className="w-8 h-8 rounded-full bg-blue-50 items-center justify-center mr-2">
@@ -75,7 +74,6 @@ export default function DynamicUpiQrModal({
             </TouchableOpacity>
           </View>
 
-          {/* Amount Badge */}
           <View className="w-full bg-blue-50/70 border border-blue-200/80 rounded-2xl p-3.5 items-center mb-4">
             <Text className="text-xs font-bold text-blue-700 uppercase tracking-wider mb-0.5">
               {tableName ? `Table ${tableName} • ` : ""}Exact Bill Amount
@@ -88,7 +86,6 @@ export default function DynamicUpiQrModal({
             </Text>
           </View>
 
-          {/* Dynamic QR Box */}
           <View className="w-64 h-64 bg-white border-2 border-slate-900/10 rounded-2xl items-center justify-center p-2 mb-3 shadow-inner">
             {cleanUpi && qrImageUrl ? (
               <>
@@ -117,7 +114,6 @@ export default function DynamicUpiQrModal({
             )}
           </View>
 
-          {/* UPI ID Pill */}
           {cleanUpi ? (
             <TouchableOpacity
               onPress={handleCopyUpi}
@@ -134,7 +130,6 @@ export default function DynamicUpiQrModal({
             </TouchableOpacity>
           ) : null}
 
-          {/* Action Buttons */}
           <View className="w-full flex-row gap-2.5">
             <TouchableOpacity
               onPress={onClose}

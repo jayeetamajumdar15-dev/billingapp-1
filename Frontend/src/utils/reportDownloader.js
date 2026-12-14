@@ -70,7 +70,7 @@ export async function downloadReportFile(url, fileName = "Report.pdf", mimeType 
 
     return { success: true, uri: downloadResult.uri };
   } catch (err) {
-    console.error("Native report download error:", err.message);
+    console.warn("Native report download notice:", err.message);
     try {
       await Linking.openURL(authUrl);
       return { success: true };

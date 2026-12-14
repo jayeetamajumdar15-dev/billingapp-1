@@ -12,7 +12,14 @@ router.use(protect);
 router.get("/stats", async (req, res) => {
   try {
     const userId = req.user._id;
-    const cacheKey = `${userId}:dashboard:stats`;
+    const rawSaleMode = String(req.query.saleMode || "ALL").trim().toUpperCase();
+    const saleModeFilter =
+      rawSaleMode === "EXHIBITION"
+        ? { saleMode: "EXHIBITION" }
+        : rawSaleMode === "SHOP"
+        ? { saleMode: { $ne: "EXHIBITION" } }
+        : {};
+    const cacheKey = `${userId}:dashboard:stats:${rawSaleMode}`;
     const cached = getCache(cacheKey);
     if (cached) return res.status(200).json(cached);
 
@@ -31,13 +38,15 @@ router.get("/stats", async (req, res) => {
     ] = await Promise.all([
       Invoice.find({
         userId,
+        ...saleModeFilter,
         invoiceDate: { $gte: startOfToday, $lte: endOfToday },
       })
-        .select("grandTotal paymentMode")
+        .select("grandTotal paymentMode saleMode")
         .lean(),
 
       Invoice.find({
         userId,
+        ...saleModeFilter,
         $or: [
           { invoiceDate: { $gte: startOfToday, $lte: endOfToday } },
           { createdAt: { $gte: startOfToday, $lte: endOfToday } },
@@ -46,7 +55,7 @@ router.get("/stats", async (req, res) => {
         .sort({ invoiceDate: -1, createdAt: -1 })
         .limit(50)
         .select(
-          "invoiceNumber partyName partyPhone paymentMode grandTotal subtotal discountTotal taxTotal roundOff items notes invoiceDate createdAt isRegularCustomer cashAmount upiAmount partyId regularDiscountAppliedPercent freebieItemGiven"
+          "invoiceNumber partyName partyPhone paymentMode saleMode grandTotal subtotal discountTotal taxTotal roundOff items notes invoiceDate createdAt isRegularCustomer cashAmount upiAmount partyId regularDiscountAppliedPercent freebieItemGiven"
         )
         .lean(),
 
@@ -77,6 +86,10 @@ router.get("/stats", async (req, res) => {
     ]);
 
     let todaySalesTotal = 0;
+    let shopSalesTotal = 0;
+    let shopInvoiceCount = 0;
+    let exhibitionSalesTotal = 0;
+    let exhibitionInvoiceCount = 0;
     const paymentBreakdown = {
       CASH: 0,
       UPI: 0,
@@ -87,13 +100,21 @@ router.get("/stats", async (req, res) => {
     };
 
     for (const inv of todayInvoices) {
-      todaySalesTotal += inv.grandTotal || 0;
+      const gt = inv.grandTotal || 0;
+      todaySalesTotal += gt;
+      if (inv.saleMode === "EXHIBITION") {
+        exhibitionSalesTotal += gt;
+        exhibitionInvoiceCount += 1;
+      } else {
+        shopSalesTotal += gt;
+        shopInvoiceCount += 1;
+      }
       if (inv.paymentMode === "UPI/CASH") {
-        paymentBreakdown["UPI/CASH"] += inv.grandTotal || 0;
+        paymentBreakdown["UPI/CASH"] += gt;
         paymentBreakdown.CASH += inv.cashAmount || 0;
         paymentBreakdown.UPI += inv.upiAmount || 0;
       } else if (paymentBreakdown[inv.paymentMode] !== undefined) {
-        paymentBreakdown[inv.paymentMode] += inv.grandTotal || 0;
+        paymentBreakdown[inv.paymentMode] += gt;
       }
     }
 
@@ -108,6 +129,10 @@ router.get("/stats", async (req, res) => {
       stats: {
         todaySalesTotal,
         todayInvoiceCount: todayInvoices.length,
+        shopSalesTotal,
+        shopInvoiceCount,
+        exhibitionSalesTotal,
+        exhibitionInvoiceCount,
         paymentBreakdown,
         totalReceivable: pStat.totalReceivable,
         totalCustomers: pStat.totalCustomers,

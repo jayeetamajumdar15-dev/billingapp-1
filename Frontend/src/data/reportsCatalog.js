@@ -10,7 +10,6 @@ export const REPORT_CATEGORIES = [
 ];
 
 export const REPORTS_CATALOG = [
-  // ─── 1. SALES & REVENUE (10) ──────────────────────────────────────────
   {
     id: "daily_sales_summary",
     category: "sales",
@@ -82,7 +81,6 @@ export const REPORTS_CATALOG = [
     icon: "business-outline",
   },
 
-  // ─── 2. DINE-IN, TABLES & SEATING (8) ──────────────────────────────────
   {
     id: "table_turnaround_time",
     category: "tables",
@@ -140,7 +138,6 @@ export const REPORTS_CATALOG = [
     icon: "analytics-outline",
   },
 
-  // ─── 3. SWIGGY, ZOMATO & AGGREGATORS (6) ──────────────────────────────
   {
     id: "swiggy_sales",
     category: "aggregators",
@@ -184,7 +181,6 @@ export const REPORTS_CATALOG = [
     icon: "navigate-outline",
   },
 
-  // ─── 4. INVENTORY, STOCK & FOOD COST (10) ──────────────────────────────
   {
     id: "stock_on_hand_valuation",
     category: "inventory",
@@ -256,7 +252,6 @@ export const REPORTS_CATALOG = [
     icon: "pricetag-outline",
   },
 
-  // ─── 5. CUSTOMERS, CRM & LOYALTY (8) ──────────────────────────────────
   {
     id: "top_spending_customers",
     category: "crm",
@@ -314,7 +309,6 @@ export const REPORTS_CATALOG = [
     icon: "balloon-outline",
   },
 
-  // ─── 6. KITCHEN, KOT & OPERATIONS (8) ──────────────────────────────────
   {
     id: "daily_kot_volume",
     category: "kitchen",
@@ -372,7 +366,6 @@ export const REPORTS_CATALOG = [
     icon: "document-text-outline",
   },
 
-  // ─── 7. FINANCIAL, TAX & EXECUTIVES (5) ────────────────────────────────
   {
     id: "gstr1_sales_register",
     category: "financial",

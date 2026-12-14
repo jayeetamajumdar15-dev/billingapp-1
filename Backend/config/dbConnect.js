@@ -11,7 +11,6 @@ if (!process.env.VERCEL) {
 
 let cachedPromise = null;
 
-// Ensure event listeners clear any dead/stuck cached promises
 mongoose.connection.on("disconnected", () => {
   cachedPromise = null;
   console.warn("[MongoDB] Connection disconnected. Cached promise cleared.");
@@ -50,7 +49,7 @@ const connectDB = async () => {
       return conn.connection;
     })
     .catch((error) => {
-      cachedPromise = null; // Reset promise so subsequent requests can retry
+      cachedPromise = null;
       console.error("MongoDB connection error:", error.message);
       throw error;
     });

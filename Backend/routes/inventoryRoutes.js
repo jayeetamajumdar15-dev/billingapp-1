@@ -10,7 +10,6 @@ import { invalidateUserCache } from "../services/cacheService.js";
 const router = express.Router();
 router.use(protect);
 
-
 router.get("/transfers", async (req, res) => {
   try {
     const { type, status } = req.query;
@@ -29,7 +28,6 @@ router.get("/transfers", async (req, res) => {
   }
 });
 
-// POST /api/inventory/transfers (Raise Indent, Supply Dispatch, or Return Damaged Stock)
 router.post("/transfers", async (req, res) => {
   try {
     const {
@@ -82,7 +80,6 @@ router.post("/transfers", async (req, res) => {
       notes,
     });
 
-    // If it's a damaged return marked from outlet, deduct damaged stock immediately
     if (type === "DAMAGED_RETURN") {
       const stockUpdates = items
         .filter((it) => it.itemId && mongoose.Types.ObjectId.isValid(it.itemId))
@@ -108,7 +105,6 @@ router.post("/transfers", async (req, res) => {
   }
 });
 
-// PATCH /api/inventory/transfers/:id/status
 router.patch("/transfers/:id/status", async (req, res) => {
   try {
     const { status } = req.body;
@@ -123,7 +119,6 @@ router.patch("/transfers/:id/status", async (req, res) => {
     if (status === "RECEIVED" && !transfer.receivedAt) transfer.receivedAt = new Date();
     await transfer.save();
 
-    // If marked RECEIVED, increment the outlet's raw material/item stock!
     if (status === "RECEIVED" && prevStatus !== "RECEIVED" && transfer.type !== "DAMAGED_RETURN") {
       const stockUpdates = transfer.items
         .filter((it) => it.itemId && mongoose.Types.ObjectId.isValid(it.itemId))
@@ -149,11 +144,6 @@ router.patch("/transfers/:id/status", async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. PURCHASE ORDER (PO) MANAGEMENT
-// ─────────────────────────────────────────────────────────────────────────────
-
-// GET /api/inventory/purchase-orders
 router.get("/purchase-orders", async (req, res) => {
   try {
     const { status, source } = req.query;
@@ -172,7 +162,6 @@ router.get("/purchase-orders", async (req, res) => {
   }
 });
 
-// POST /api/inventory/purchase-orders (Raise PO to Supplier or Central Kitchen)
 router.post("/purchase-orders", async (req, res) => {
   try {
     const {
@@ -226,7 +215,7 @@ router.post("/purchase-orders", async (req, res) => {
       };
     });
 
-    const tax = Math.round(subtotal * 0.05 * 100) / 100; // default standard 5% tax or calculate
+    const tax = Math.round(subtotal * 0.05 * 100) / 100;
     const grandTotal = Math.round(subtotal + tax);
 
     const po = await PurchaseOrder.create({
@@ -256,7 +245,6 @@ router.post("/purchase-orders", async (req, res) => {
   }
 });
 
-// PATCH /api/inventory/purchase-orders/:id/status (Accept, Receive, or Cancel PO)
 router.patch("/purchase-orders/:id/status", async (req, res) => {
   try {
     const { status } = req.body;
@@ -272,7 +260,6 @@ router.patch("/purchase-orders/:id/status", async (req, res) => {
     }
     await po.save();
 
-    // When PO is RECEIVED: Automatically increase raw material / item stock in inventory!
     if (status === "RECEIVED" && prevStatus !== "RECEIVED") {
       const stockUpdates = po.items
         .filter((it) => it.itemId && mongoose.Types.ObjectId.isValid(it.itemId))
@@ -299,7 +286,6 @@ router.patch("/purchase-orders/:id/status", async (req, res) => {
   }
 });
 
-// GET /api/inventory/frequent-items (Frequently ordered items from each supplier and outlet/zone)
 router.get("/frequent-items", async (req, res) => {
   try {
     const pipeline = [
@@ -339,11 +325,6 @@ router.get("/frequent-items", async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. RAW MATERIAL & CHANNEL AVAILABILITY MANAGEMENT
-// ─────────────────────────────────────────────────────────────────────────────
-
-// GET /api/inventory/raw-materials (Filtered list of raw materials with low stock alerts)
 router.get("/raw-materials", async (req, res) => {
   try {
     const rawMaterials = await Item.find({
@@ -359,13 +340,19 @@ router.get("/raw-materials", async (req, res) => {
   }
 });
 
-// PATCH /api/inventory/availability/:id (Toggle Dine-in or Online availability)
 router.patch("/availability/:id", async (req, res) => {
   try {
-    const { isDineInAvailable, isOnlineAvailable } = req.body;
+    const { isDineInAvailable, isOnlineAvailable, isExhibitionAvailable, exhibitionPrice } = req.body;
     const update = {};
     if (isDineInAvailable !== undefined) update.isDineInAvailable = Boolean(isDineInAvailable);
     if (isOnlineAvailable !== undefined) update.isOnlineAvailable = Boolean(isOnlineAvailable);
+    if (isExhibitionAvailable !== undefined) update.isExhibitionAvailable = Boolean(isExhibitionAvailable);
+    if (exhibitionPrice !== undefined) {
+      update.exhibitionPrice =
+        exhibitionPrice === null || exhibitionPrice === "" || isNaN(Number(exhibitionPrice))
+          ? null
+          : Number(exhibitionPrice);
+    }
 
     const updatedItem = await Item.findOneAndUpdate(
       { _id: req.params.id, userId: req.user._id },
@@ -388,11 +375,6 @@ router.patch("/availability/:id", async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 4. MULTI-STAGE RECIPE MANAGEMENT (BOM)
-// ─────────────────────────────────────────────────────────────────────────────
-
-// GET /api/inventory/recipes (List items with recipes attached)
 router.get("/recipes", async (req, res) => {
   try {
     const dishes = await Item.find({
@@ -409,7 +391,6 @@ router.get("/recipes", async (req, res) => {
   }
 });
 
-// PUT /api/inventory/recipe/:id (Attach / Update item-wise multi-stage recipe)
 router.put("/recipe/:id", async (req, res) => {
   try {
     const { recipe = [], autoDeductRecipeStock = true } = req.body;

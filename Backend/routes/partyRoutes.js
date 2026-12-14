@@ -7,6 +7,7 @@ import { protect } from "../middleware/authMiddleware.js";
 import { sendWhatsAppMessage, getWhatsAppStatus } from "../services/whatsappService.js";
 import { enqueueJob } from "../services/jobQueueService.js";
 import { getCache, setCache, invalidateUserCache } from "../services/cacheService.js";
+import { enrichPartiesWithInvoiceStats } from "../services/partyStatsService.js";
 
 const require = createRequire(import.meta.url);
 const { PDFParse } = require("pdf-parse");
@@ -126,7 +127,6 @@ router.post("/broadcast-offer", async (req, res) => {
       }
     }
 
-    // If VIPs, also discover repeat customers from Invoices (>= vipThreshold purchases)
     if (targetAudience === "vips") {
       try {
         const repeatInvoices = await Invoice.aggregate([
@@ -149,7 +149,6 @@ router.post("/broadcast-offer", async (req, res) => {
       }
     }
 
-    // If all, discover all unique invoice customers
     if (targetAudience === "all") {
       const pastInvoices = await Invoice.find({ userId: business._id })
         .select("partyName partyPhone")
@@ -202,7 +201,6 @@ router.post("/broadcast-offer", async (req, res) => {
       };
     });
 
-    // Check if server-side WhatsApp socket is connected for this store user
     let waStatus = getWhatsAppStatus(req.user._id);
     if (waStatus.status !== "connected" && process.env.MICROSERVICES_MODE === "true") {
       try {
@@ -248,9 +246,6 @@ router.post("/broadcast-offer", async (req, res) => {
     });
   }
 });
-
-
-
 
 const buildWhatsAppMessage = (party, business) => {
   let offerDetails = "";
@@ -388,8 +383,8 @@ async function upsertPartiesBulk(userId, rawEntries) {
       entry["VIP"] === "YES"
     );
     const balance = Number(entry.balance ?? entry["Udhar Balance"] ?? entry["Balance"] ?? 0) || 0;
-    const visitCount = Number(entry.visitCount ?? entry["Visits"] ?? entry["Visit Count"] ?? 1) || 1;
-    const totalSpent = Number(entry.totalSpent ?? entry["Total Spent"] ?? 0) || 0;
+    const visitCount = Math.max(0, Number(entry.visitCount ?? entry["Visits"] ?? entry["Visit Count"] ?? 0) || 0);
+    const totalSpent = Math.max(0, Number(entry.totalSpent ?? entry["Total Spent"] ?? 0) || 0);
 
     let existing = cleanPhone ? byPhone.get(cleanPhone) : null;
     if (!existing && partyName && !partyName.startsWith("Customer ")) {
@@ -513,7 +508,6 @@ function parsePartiesFromPdfText(text) {
 
   const extractPhoneFromText = (str) => {
     if (!str) return null;
-    // Match optional +91/91/0 followed by 10 digits allowing spaces or dashes inside
     const match = str.match(/(?:\+?91[\s\-]?)?(?:0[\s\-]?)?([6-9](?:[\s\-]?\d){9})\b/) ||
       str.match(/(?:\+?91[\s\-]?)?(\d{5}[\s\-]?\d{5})\b/) ||
       str.match(/\b(\d{10})\b/);
@@ -548,8 +542,8 @@ function parsePartiesFromPdfText(text) {
       type: entry.type === "supplier" ? "supplier" : "customer",
       isRegular: Boolean(entry.isRegular),
       balance: Number(entry.balance) || 0,
-      visitCount: Number(entry.visitCount) || 1,
-      totalSpent: Number(entry.totalSpent) || 0,
+      visitCount: Math.max(0, Number(entry.visitCount) || 0),
+      totalSpent: Math.max(0, Number(entry.totalSpent) || 0),
     });
   };
 
@@ -561,14 +555,12 @@ function parsePartiesFromPdfText(text) {
     if (/^--\s*\d+\s*of\s*\d+\s*--$/i.test(line)) continue;
     if (/^[-_=]{3,}$/.test(line)) continue;
 
-    // Skip pure header lines if there's no phone number on them
     const phoneInfo = extractPhoneFromText(line);
     if (!phoneInfo && headerPattern.test(line)) {
       pendingName = "";
       continue;
     }
 
-    // 1. Key-value format: "Name: Rahul Phone: 9876543210"
     const kvMatch = line.match(/(?:name|customer|party)\s*[:\-]\s*(.+?)\s+(?:phone|mobile|mob|ph|whatsapp|contact)\s*[:\-]\s*([+\d\s\-]{10,16})/i);
     if (kvMatch) {
       const name = kvMatch[1].replace(/^[\d.\-*)]+\s*/, "").trim();
@@ -585,13 +577,11 @@ function parsePartiesFromPdfText(text) {
       }
     }
 
-    // 2. Delimited columns: | , \t ;
     const parts = line.split(/[|\t,;]/).map((p) => p.trim()).filter(Boolean);
     if (parts.length >= 2) {
       const partPhoneIdx = parts.findIndex((p) => extractPhoneFromText(p));
       if (partPhoneIdx !== -1) {
         const pInfo = extractPhoneFromText(parts[partPhoneIdx]);
-        // Find name column (prefer column before phone, skipping pure serial numbers)
         let rawName = "";
         for (let idx = 0; idx < parts.length; idx++) {
           if (idx === partPhoneIdx) continue;
@@ -615,14 +605,12 @@ function parsePartiesFromPdfText(text) {
       }
     }
 
-    // 3. Single line containing both name and phone number
     if (phoneInfo) {
       const beforePhone = line.slice(0, phoneInfo.index).replace(/^[\d.\-*)]+\s*/, "").replace(/[-–:,\|]+$/, "").trim();
       const afterPhone = line.slice(phoneInfo.index + phoneInfo.matchedText.length).trim();
 
       let name = beforePhone;
       if (!name || headerPattern.test(name) || /^\d+$/.test(name)) {
-        // Fallback: maybe pendingName from previous line, or text after phone
         if (pendingName && !headerPattern.test(pendingName)) {
           name = pendingName;
         } else {
@@ -643,7 +631,6 @@ function parsePartiesFromPdfText(text) {
       continue;
     }
 
-    // 4. Line with no phone — remember as candidate name for next line's phone number
     const cleanCandidate = line.replace(/^[\d.\-*)]+\s*/, "").trim();
     if (
       cleanCandidate.length >= 2 &&
@@ -787,10 +774,18 @@ router.get("/", async (req, res) => {
     }
 
     const fetchLimit = search ? 150 : Math.min(500, Number(req.query.limit) || 200);
-    const parties = await Party.find(filter)
-      .sort({ isRegular: -1, visitCount: -1 })
+    const rawParties = await Party.find(filter)
+      .sort({ isRegular: -1, visitCount: -1, totalSpent: -1 })
       .limit(fetchLimit)
       .lean();
+
+    const parties = await enrichPartiesWithInvoiceStats(req.user._id, rawParties);
+    parties.sort((a, b) => {
+      if (Boolean(b.isRegular) !== Boolean(a.isRegular)) return b.isRegular ? 1 : -1;
+      const visitDiff = (Number(b.visitCount) || 0) - (Number(a.visitCount) || 0);
+      if (visitDiff !== 0) return visitDiff;
+      return (Number(b.totalSpent) || 0) - (Number(a.totalSpent) || 0);
+    });
 
     const responsePayload = {
       success: true,
@@ -814,17 +809,19 @@ router.get("/", async (req, res) => {
 
 router.get("/:id", async (req, res) => {
   try {
-    const party = await Party.findOne({
+    const rawParty = await Party.findOne({
       _id: req.params.id,
       userId: req.user._id,
     }).lean();
 
-    if (!party) {
+    if (!rawParty) {
       return res.status(404).json({
         success: false,
         message: "Customer/Party not found",
       });
     }
+
+    const [party] = await enrichPartiesWithInvoiceStats(req.user._id, [rawParty]);
 
     return res.status(200).json({
       success: true,
@@ -849,6 +846,9 @@ router.post("/", async (req, res) => {
       billingAddress,
       gstin,
       openingBalance = 0,
+      balance,
+      visitCount = 0,
+      totalSpent = 0,
       isRegular = false,
       customDiscountPercent = 0,
       assignedFreebie = "",
@@ -873,7 +873,9 @@ router.post("/", async (req, res) => {
       type,
       billingAddress,
       gstin,
-      balance: Number(openingBalance) || 0,
+      balance: Number(balance ?? openingBalance) || 0,
+      visitCount: Math.max(0, Number(visitCount) || 0),
+      totalSpent: Math.max(0, Number(totalSpent) || 0),
       isRegular: Boolean(isRegular),
       customDiscountPercent: Number(customDiscountPercent) || 0,
       assignedFreebie: assignedFreebie ? assignedFreebie.trim() : "",
@@ -905,6 +907,7 @@ router.put("/:id", async (req, res) => {
       gstin,
       balance,
       visitCount,
+      totalSpent,
       isRegular,
       customDiscountPercent,
       assignedFreebie,
@@ -924,6 +927,7 @@ router.put("/:id", async (req, res) => {
         ...(gstin !== undefined && { gstin }),
         ...(balance !== undefined && { balance: Number(balance) || 0 }),
         ...(visitCount !== undefined && { visitCount: Math.max(0, Number(visitCount) || 0) }),
+        ...(totalSpent !== undefined && { totalSpent: Math.max(0, Number(totalSpent) || 0) }),
         ...(isRegular !== undefined && { isRegular: Boolean(isRegular) }),
         ...(customDiscountPercent !== undefined && {
           customDiscountPercent: Number(customDiscountPercent),

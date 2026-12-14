@@ -73,6 +73,15 @@ const itemSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    isExhibitionAvailable: {
+      type: Boolean,
+      default: false,
+    },
+    exhibitionPrice: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
     recipe: [
       {
         rawMaterialId: {

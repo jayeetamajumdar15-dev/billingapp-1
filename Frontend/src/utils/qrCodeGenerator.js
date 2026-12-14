@@ -1,7 +1,3 @@
-/**
- * Dynamic UPI QR Code Generator for Bistromate POS (Petpooja style).
- * Supports offline SVG matrix rendering and online fallback image data.
- */
 
 export function buildUpiPaymentUrl({ upiId, storeName = "Bistromate", amount = 0, invoiceNumber = "" }) {
   const cleanUpi = (upiId || "").trim();

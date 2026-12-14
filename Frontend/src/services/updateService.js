@@ -6,9 +6,6 @@ import { getApiBaseUrl } from "../config/api";
 export const CURRENT_APP_VERSION = "1.2.4";
 export const GITHUB_RELEASES_URL = "https://github.com/jayeetamajumdar15-dev/billingapp/raw/main/BillingApp-release.apk";
 
-/**
- * Mark a version as seen so repeat background notification popups are suppressed
- */
 export async function markUpdateSeen(version) {
   try {
     if (version) {
@@ -17,9 +14,6 @@ export async function markUpdateSeen(version) {
   } catch { }
 }
 
-/**
- * Compare two semver strings: returns 1 if v1 > v2, -1 if v1 < v2, 0 if equal
- */
 export function compareVersions(v1, v2) {
   if (!v1 || !v2) return 0;
   const p1 = v1.replace(/^v/, "").split(".").map(Number);
@@ -33,20 +27,7 @@ export function compareVersions(v1, v2) {
   return 0;
 }
 
-/**
- * Check for updates across both Expo OTA and remote APK releases.
- * @param {boolean} manual - if user clicked "Check for Updates" manually
- * @returns {Promise<{
- *   hasUpdate: boolean,
- *   type: 'ota' | 'apk' | null,
- *   version?: string,
- *   notes?: string,
- *   apkUrl?: string,
- *   forceUpdate?: boolean
- * }>}
- */
 export async function checkForAppUpdates(manual = false) {
-  // 1. First, check Expo OTA (Over-The-Air) update
   if (!__DEV__ && Platform.OS !== "web" && Updates.isEnabled) {
     try {
       const update = await Updates.checkForUpdateAsync();
@@ -63,7 +44,6 @@ export async function checkForAppUpdates(manual = false) {
     }
   }
 
-  // 2. Check Backend Version endpoint for APK updates
   try {
     const baseUrl = getApiBaseUrl();
     const controller = new AbortController();
@@ -79,7 +59,6 @@ export async function checkForAppUpdates(manual = false) {
       if (data && data.latestVersion) {
         const isNewer = compareVersions(data.latestVersion, CURRENT_APP_VERSION) > 0;
         if (isNewer) {
-          // If automatic startup check, suppress popup if user has already seen this version
           if (!manual && !data.forceUpdate) {
             try {
               const seen = await AsyncStorage.getItem("seen_update_version");
@@ -107,9 +86,6 @@ export async function checkForAppUpdates(manual = false) {
   return { hasUpdate: false, type: null };
 }
 
-/**
- * Apply downloaded OTA update (restarts app)
- */
 export async function applyOtaUpdate() {
   try {
     await Updates.reloadAsync();
@@ -118,9 +94,6 @@ export async function applyOtaUpdate() {
   }
 }
 
-/**
- * Open APK download link in browser/installer
- */
 export async function openApkDownload(url) {
   const targetUrl = url || GITHUB_RELEASES_URL;
   try {

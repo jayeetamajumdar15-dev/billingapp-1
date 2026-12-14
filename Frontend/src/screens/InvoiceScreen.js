@@ -22,11 +22,19 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { shareBillAsPdf, shareBackendPdf, printBill } from "../utils/receiptPdfGenerator";
 import { getCachedData, setCachedData, getMemoryCachedData } from "../utils/localCache";
 import { queueOfflineInvoice, isNetworkErrorMessage, applyOfflineItemOpsToList, queueOfflineItemCreate } from "../utils/offlineQueue";
+import {
+  getActiveSaleMode,
+  setActiveSaleMode,
+  mergeItemsWithExhibitionOverrides,
+  saveExhibitionItemOverride,
+  saveExhibitionInvoiceMode,
+} from "../utils/exhibitionStore";
 import { CURRENT_APP_VERSION } from "../services/updateService";
 import { useResponsive } from "../utils/responsive";
+import { showToast } from "../utils/toast";
 import DynamicUpiQrModal from "../components/DynamicUpiQrModal";
 
-export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInvoice, initialTable }) {
+export default function InvoiceScreen({ user, onBack, onInvoiceSaved, onOpenWhatsAppSettings, editingInvoice, initialTable }) {
   const { isWide, isDesktop, posColumns, headerTopPadding } = useResponsive();
   const businessType = "restaurant";
   const slipTitle = "KOT";
@@ -56,13 +64,17 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [whatsappUrl, setWhatsappUrl] = useState("");
   const [whatsappSent, setWhatsappSent] = useState(false);
+  const [whatsappNotConnected, setWhatsappNotConnected] = useState(false);
   const [sendingWa, setSendingWa] = useState(false);
   const [billFormatOptions, setBillFormatOptions] = useState({});
-  const [printTarget, setPrintTarget] = useState("none"); // "none" (default: no auto-print dialog) | "both" | "customer" | "cooker"
+  const [printTarget, setPrintTarget] = useState("none");
   const [customDiscount, setCustomDiscount] = useState("");
   const [customFreebie, setCustomFreebie] = useState("");
   const [matchedCustomer, setMatchedCustomer] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [saleMode, setSaleMode] = useState(
+    editingInvoice?.saleMode === "EXHIBITION" ? "EXHIBITION" : "SHOP"
+  );
   const [sharingPdf, setSharingPdf] = useState(false);
   const [kotSent, setKotSent] = useState(false);
   const [printingBill, setPrintingBill] = useState(false);
@@ -132,6 +144,15 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         }
       })
       .catch(() => {});
+    if (!editingInvoice) {
+      getActiveSaleMode()
+        .then((savedMode) => {
+          if (savedMode === "EXHIBITION" || savedMode === "SHOP") {
+            setSaleMode(savedMode);
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const loadTablesAndAreas = async () => {
@@ -166,7 +187,10 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       if (editingInvoice.items && Array.isArray(editingInvoice.items)) {
         setCart(
           editingInvoice.items.map((it, idx) => ({
-            _id: it.itemId || it._id || `edit_item_${idx}`,
+            _id:
+              (it.itemId && typeof it.itemId === "object" ? it.itemId._id : it.itemId) ||
+              it._id ||
+              `edit_item_${idx}`,
             name: it.name || it.itemName || "Item",
             barcode: it.barcode || "",
             sellingPrice: Number(it.sellingPrice ?? it.price ?? it.rate ?? 0),
@@ -195,6 +219,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       if (editingInvoice.freebieItemGiven) {
         setCustomFreebie(editingInvoice.freebieItemGiven);
       }
+      setSaleMode(editingInvoice.saleMode === "EXHIBITION" ? "EXHIBITION" : "SHOP");
       setCurrentStep("invoice");
     }
   }, [editingInvoice]);
@@ -298,15 +323,16 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       setParties(cachedParties);
     }
     if (Array.isArray(cachedItems) && cachedItems.length > 0) {
-      setItems(cachedItems);
+      const mergedCached = await mergeItemsWithExhibitionOverrides(cachedItems);
+      setItems(mergedCached);
     }
 
-    // Load items independently - fast and resilient so parties never blocks food menu
     api.items.getAll()
       .then(async (iRes) => {
         if (iRes && iRes.success && Array.isArray(iRes.items)) {
           const mergedItems = await applyOfflineItemOpsToList(iRes.items);
-          const sorted = [...mergedItems].sort((a, b) =>
+          const withExhib = await mergeItemsWithExhibitionOverrides(mergedItems);
+          const sorted = [...withExhib].sort((a, b) =>
             String(a?.name || "").localeCompare(String(b?.name || ""), undefined, {
               numeric: true,
               sensitivity: "base",
@@ -318,7 +344,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       })
       .catch((e) => console.warn("Failed to load items:", e.message));
 
-    // Load customer parties independently with limit
     api.parties.getAll("type=customer&limit=200")
       .then((pRes) => {
         if (pRes && pRes.success) {
@@ -329,7 +354,39 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       .catch((e) => console.warn("Failed to load parties:", e.message));
   };
 
+  const getEffectiveItemPrice = (item, targetMode = saleMode) => {
+    if (
+      targetMode === "EXHIBITION" &&
+      item?.exhibitionPrice !== null &&
+      item?.exhibitionPrice !== undefined &&
+      item?.exhibitionPrice !== ""
+    ) {
+      return Number(item.exhibitionPrice);
+    }
+    return Number(item?.sellingPrice || 0);
+  };
+
+  const handleSwitchSaleMode = (nextMode) => {
+    if (nextMode === saleMode) return;
+    setSaleMode(nextMode);
+    setSelectedCategory("All");
+    setActiveSaleMode(nextMode);
+    if (cart.length > 0) {
+      setCart((prev) =>
+        prev.map((c) => {
+          const matched = items.find((it) => it._id === c._id);
+          if (!matched) return c;
+          return {
+            ...c,
+            sellingPrice: getEffectiveItemPrice(matched, nextMode),
+          };
+        })
+      );
+    }
+  };
+
   const addItemToCart = (item) => {
+    const effectivePrice = getEffectiveItemPrice(item);
     const existing = cart.find((c) => c._id === item._id);
     if (existing) {
       setCart(
@@ -337,6 +394,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
           c._id === item._id
             ? {
                 ...c,
+                sellingPrice: effectivePrice,
                 quantity: c.quantity + 1,
                 parcelQuantity: defaultAllParcel
                   ? Math.min(c.quantity + 1, (c.parcelQuantity || 0) + 1)
@@ -352,7 +410,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
           _id: item._id,
           name: item.name,
           barcode: item.barcode,
-          sellingPrice: item.sellingPrice,
+          sellingPrice: effectivePrice,
           unit: item.unit || "PCS",
           taxRate: item.taxRate || 0,
           quantity: 1,
@@ -516,6 +574,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       name,
       category: quickItemCategory.trim() || (selectedCategory !== "All" ? selectedCategory : "General"),
       sellingPrice: price,
+      ...(saleMode === "EXHIBITION" ? { isExhibitionAvailable: true, exhibitionPrice: price } : {}),
       stock: 100,
       unit: "PCS",
       taxRate: 0,
@@ -526,8 +585,23 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         res = await queueOfflineItemCreate(payload);
       }
       if (res && res.success && res.item) {
-        setItems((prev) => [res.item, ...prev]);
-        addItemToCart(res.item);
+        const createdItem =
+          saleMode === "EXHIBITION"
+            ? { ...res.item, isExhibitionAvailable: true, exhibitionPrice: price }
+            : res.item;
+        if (saleMode === "EXHIBITION" && res.item._id) {
+          await saveExhibitionItemOverride(
+            res.item._id,
+            { isExhibitionAvailable: true, exhibitionPrice: price },
+            res.item.isExhibitionAvailable !== undefined
+          );
+        }
+        setItems((prev) => {
+          const next = [createdItem, ...prev];
+          setCachedData("items_all", next);
+          return next;
+        });
+        addItemToCart(createdItem);
         setQuickItemName("");
         setQuickItemPrice("");
         setShowQuickItemModal(false);
@@ -544,7 +618,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
     0
   );
 
-  // Live search/match customer by phone number as merchant types
   const handlePhoneChange = (val) => {
     setCustomerPhone(val);
     const clean = val.replace(/[^0-9]/g, "");
@@ -617,7 +690,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
     }
   }, [customerPhone]);
 
-  // Determine current active area and service charge rate
   const currentArea =
     selectedArea ||
     (selectedTable?.areaId && typeof selectedTable.areaId === "object"
@@ -721,6 +793,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       autoSendWhatsApp: cleanPhone.length >= 10,
       paymentMode,
       orderSource,
+      saleMode,
       externalOrderId: externalOrderId.trim() || undefined,
       cashAmount: paymentMode === "UPI/CASH" ? Number(cashAmount) || 0 : undefined,
       upiAmount: paymentMode === "UPI/CASH" ? Number(upiAmount) || 0 : undefined,
@@ -775,18 +848,37 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
     setLoading(false);
 
     if (finalRes && finalRes.success && finalRes.invoice) {
+      if (finalRes.invoice._id) {
+        saveExhibitionInvoiceMode(
+          finalRes.invoice._id,
+          saleMode,
+          finalRes.invoice.saleMode === saleMode
+        ).catch(() => {});
+      }
+      const isWaConnected = finalRes.whatsappConnected !== false;
+      const waDisconnectedForBill = Boolean(cleanPhone.length >= 10 && finalRes.whatsappConnected === false && !finalRes.offlineQueued);
       setCreatedInvoice(finalRes.invoice);
       setWhatsappUrl(finalRes.whatsappUrl || "");
-      setWhatsappSent(Boolean(finalRes.whatsappSent || finalRes.whatsappQueued));
+      setWhatsappSent(Boolean(finalRes.whatsappSent || (finalRes.whatsappQueued && isWaConnected)));
+      setWhatsappNotConnected(waDisconnectedForBill);
       setKotSent(false);
+
+      if (waDisconnectedForBill) {
+        showToast.error(
+          "WhatsApp service is disconnected. Bill saved, but auto-send did not run.",
+          "WhatsApp Not Connected"
+        );
+      }
 
       const shouldShowReceipt = billFormatOptions?.showReceiptModalOnSave !== false;
       if (shouldShowReceipt) {
         setShowReceiptModal(true);
       } else {
         showPosNotice(
-          "Bill Saved",
-          `Invoice #${finalRes.invoice.invoiceNumber} (₹${finalRes.invoice.grandTotal}) created!`
+          waDisconnectedForBill ? "Bill Saved (WhatsApp Disconnected)" : "Bill Saved",
+          waDisconnectedForBill
+            ? `Invoice #${finalRes.invoice.invoiceNumber} (Rs. ${finalRes.invoice.grandTotal}) saved, but your WhatsApp service is disconnected.`
+            : `Invoice #${finalRes.invoice.invoiceNumber} (Rs. ${finalRes.invoice.grandTotal}) created!`
         );
         handleResetForNextBill();
         if (onInvoiceSaved) onInvoiceSaved();
@@ -805,14 +897,13 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         }
       }
 
-      // Automatic printing only if explicitly triggered via KOT button or autoPrintBill is turned ON in settings
       const shouldAutoPrint = Boolean(billFormatOptions?.autoPrintBill);
       const activePrintTarget = overridePrintTarget || (shouldAutoPrint ? (billFormatOptions?.printTarget || printTarget) : "none");
       if (activePrintTarget && activePrintTarget !== "none") {
         try {
           const storeData = {
             businessName: user?.businessName || "Bistromate",
-            businessType: user?.businessType || "restaurant",
+            businessType: "restaurant",
             phone: user?.phone || "",
             address: user?.address || "",
             email: user?.email || "",
@@ -893,7 +984,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         );
       }
     } catch (err) {
-      console.error("Print receipt error:", err);
+      console.warn("Print receipt notice:", err?.message || err);
       Alert.alert("Print Notice", err.message || "Failed to trigger print.");
     } finally {
       setPrintingBill(false);
@@ -914,6 +1005,8 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
     setCustomDiscount("");
     setCustomFreebie("");
     setCreatedInvoice(null);
+    setWhatsappSent(false);
+    setWhatsappNotConnected(false);
     setShowReceiptModal(false);
     setCurrentStep("items");
   };
@@ -927,17 +1020,24 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
     gstin: user?.gstin || "",
   };
 
-  const foodItems = items.filter((i) => i.itemType !== "RAW_MATERIAL");
+  const foodItems = items.filter((i) => {
+    if (i.itemType === "RAW_MATERIAL") return false;
+    if (saleMode === "EXHIBITION") return i.isExhibitionAvailable === true;
+    return true;
+  });
   const categories = ["All", ...new Set(foodItems.map((i) => i.category || "General").filter(Boolean))];
 
+  const searchQuery = itemSearch.trim().toLowerCase();
   const filteredItems = foodItems
     .filter((i) => {
-      const matchSearch = itemSearch
-        ? i.name?.toLowerCase().includes(itemSearch.toLowerCase()) ||
-        (i.barcode || "").toLowerCase().includes(itemSearch.toLowerCase())
-        : true;
-      const matchCategory = selectedCategory === "All" || (i.category || "General") === selectedCategory;
-      return matchSearch && matchCategory;
+      if (searchQuery) {
+        return (
+          i.name?.toLowerCase().includes(searchQuery) ||
+          (i.barcode || "").toLowerCase().includes(searchQuery) ||
+          (i.category || "").toLowerCase().includes(searchQuery)
+        );
+      }
+      return selectedCategory === "All" || (i.category || "General") === selectedCategory;
     })
     .sort((a, b) =>
       String(a?.name || "").localeCompare(String(b?.name || ""), undefined, {
@@ -968,7 +1068,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
 
   return (
     <View style={{ flex: 1 }} className="flex-1 bg-slate-50">
-      {/* ────────────────── HEADER (Bistromate Blue Theme) ────────────────── */}
       <View
         style={{ paddingTop: headerTopPadding, backgroundColor: "#2563EB" }}
         className="px-3 pb-3 flex-row items-center justify-between"
@@ -1039,7 +1138,49 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       </View>
 
-      {/* RESTAURANT TABLE & DINE-IN BAR (Petpooja style) */}
+      <View
+        style={{ backgroundColor: "#FFFFFF", borderColor: "#E2E8F0", borderBottomWidth: 1 }}
+        className="px-3 py-2 flex-row items-center justify-between"
+      >
+        <View className="flex-row items-center flex-1 mr-2">
+          <Ionicons
+            name={saleMode === "EXHIBITION" ? "storefront" : "business-outline"}
+            size={15}
+            color="#2563EB"
+          />
+          <View className="ml-2 flex-1">
+            <Text className="text-xs font-extrabold text-slate-900" numberOfLines={1}>
+              {saleMode === "EXHIBITION" ? "Exhibition Mode" : "Normal Shop Mode"}
+            </Text>
+            <Text className="text-[10px] text-slate-500" numberOfLines={1}>
+              {saleMode === "EXHIBITION"
+                ? `${foodItems.length} exhibition items • Exhibition prices active`
+                : `${foodItems.length} shop items • Standard prices`}
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          {[
+            { id: "SHOP", label: "Shop" },
+            { id: "EXHIBITION", label: "Exhibition" },
+          ].map((m) => {
+            const active = saleMode === m.id;
+            return (
+              <TouchableOpacity
+                key={m.id}
+                onPress={() => handleSwitchSaleMode(m.id)}
+                className={`px-3 py-1 rounded-md ${active ? "bg-blue-600" : "bg-transparent"}`}
+              >
+                <Text className={`text-[11px] font-bold ${active ? "text-white" : "text-slate-600"}`}>
+                  {m.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
       <View
         style={{ backgroundColor: "#EFF6FF", borderColor: "#BFDBFE", borderBottomWidth: 1 }}
         className="px-3 py-2 flex-row items-center justify-between"
@@ -1088,7 +1229,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
           <Ionicons name="swap-horizontal" size={16} color="#2563EB" />
         </TouchableOpacity>
 
-        {/* Dynamic UPI QR Instant Modal */}
         <TouchableOpacity
           onPress={() => setShowDynamicQrModal(true)}
           style={{ backgroundColor: "#059669" }}
@@ -1101,10 +1241,8 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       </View>
 
       <View style={{ flex: 1, flexDirection: isWide ? "row" : "column" }}>
-      {/* ────────────────── STEP 1 / LEFT PANE: SPLIT CATEGORY + 2-COL GRID ────────────────── */}
       {showItemsPane && (
         <View style={{ flex: isWide ? 1.4 : 1, backgroundColor: "#F1F5F9" }}>
-          {/* Top Action Bar (+ Item | HOLD | Parcel | Toggle Images) */}
           <View className="bg-white px-2.5 py-2 border-b border-gray-200 flex-row items-center gap-1.5">
             <TouchableOpacity
               onPress={() => setShowQuickItemModal(true)}
@@ -1169,14 +1307,13 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
             </TouchableOpacity>
           </View>
 
-          {/* Optional Search Input */}
           {showSearchBar ? (
             <View className="bg-white px-3 py-2 border-b border-gray-200">
               <View className="flex-row bg-gray-100 rounded-lg px-3 py-1.5 items-center">
                 <Ionicons name="search" size={16} color="#9CA3AF" />
                 <TextInput
                   className="flex-1 ml-2 text-xs text-gray-900"
-                  placeholder="Search food items, dishes or barcode..."
+                  placeholder="Search all food items, dishes or barcode..."
                   value={itemSearch}
                   onChangeText={setItemSearch}
                   autoFocus
@@ -1190,9 +1327,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
             </View>
           ) : null}
 
-          {/* 2-Column Split Body: Left Category Sidebar + Right Item Tiles Grid */}
           <View style={{ flex: 1, flexDirection: "row" }}>
-            {/* Left Vertical Categories Sidebar */}
             <View style={{ width: isWide ? 128 : 92, backgroundColor: "#F8FAFC", borderRightWidth: 1, borderRightColor: "#E2E8F0" }}>
               <ScrollView
                 showsVerticalScrollIndicator={false}
@@ -1226,7 +1361,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </ScrollView>
             </View>
 
-            {/* Right Multi-Column Food Tile Grid */}
             <View style={{ flex: 1 }}>
               <FlatList
                 key={`pos-grid-${gridColumns}-${showItemImages}`}
@@ -1241,7 +1375,11 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                   <View className="items-center justify-center py-16 px-4">
                     <FontAwesome5 name="utensils" size={36} color="#CBD5E1" />
                     <Text className="text-gray-700 font-black text-sm mt-3 text-center">
-                      {foodItems.length === 0 ? "No food items found" : `No food items match "${itemSearch || selectedCategory}"`}
+                      {foodItems.length === 0
+                        ? saleMode === "EXHIBITION"
+                          ? "No items enabled for Exhibition yet. Turn on Exhib in Inventory."
+                          : "No food items found"
+                        : `No food items match "${itemSearch || selectedCategory}"`}
                     </Text>
                     <TouchableOpacity
                       onPress={() => setShowQuickItemModal(true)}
@@ -1274,7 +1412,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                         minHeight: showItemImages ? 132 : 76,
                       }}
                     >
-                      {/* Red X Remove Badge on Top-Right when Selected */}
                       {qtyInCart > 0 ? (
                         <TouchableOpacity
                           onPress={(e) => {
@@ -1299,7 +1436,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                         </TouchableOpacity>
                       ) : null}
 
-                      {/* Item Image Thumbnail */}
                       {showItemImages ? (
                         <View className="items-center justify-center mb-1.5 mt-0.5">
                           {item.imageUrl ? (
@@ -1316,7 +1452,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                         </View>
                       ) : null}
 
-                      {/* Item Title */}
                       <Text
                         className="text-xs font-extrabold text-gray-900 text-center leading-4 mb-2"
                         numberOfLines={2}
@@ -1324,7 +1459,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                         {item.name}
                       </Text>
 
-                      {/* Bottom Row: [Qty / Parcel] on Left, [Dashed Price] on Right */}
                       <View className="flex-row items-center justify-between mt-auto">
                         <View className="flex-row items-center gap-1">
                           <TouchableOpacity
@@ -1389,7 +1523,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                           }}
                         >
                           <Text className="text-[11px] font-extrabold text-gray-900">
-                            {item.sellingPrice}
+                            {getEffectiveItemPrice(item)}
                           </Text>
                         </View>
                       </View>
@@ -1400,9 +1534,7 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
             </View>
           </View>
 
-          {/* Sticky Bottom Checkout Strip (Exact 3-Tap POS Footer) */}
           <View className="bg-white border-t border-gray-300 px-3 pt-2 pb-2.5 shadow-lg">
-            {/* Total + Paid Checkbox + Order Source/Payment Quick Chips */}
             <View className="flex-row items-center justify-between mb-1.5">
               <View className="flex-row items-center">
                 <Text className="text-xs font-extrabold text-gray-900">
@@ -1437,7 +1569,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               ) : null}
             </View>
 
-            {/* Quick Payment & Aggregator Pills (UPI at Front) */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2">
               {[
                 { label: "UPI", mode: "UPI", src: "COUNTER" },
@@ -1479,7 +1610,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               })}
             </ScrollView>
 
-            {/* 3 Bottom Action Buttons: DETAILS | KOT | NEXT (₹ Amount) */}
             <View className="flex-row gap-2">
               <TouchableOpacity
                 onPress={() => setCurrentStep("invoice")}
@@ -1528,7 +1658,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       )}
 
-      {/* ────────────────── STEP 2 / RIGHT PANE: CUSTOMER & PAYMENT DETAILS ────────────────── */}
       {showInvoicePane && (
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -1544,29 +1673,28 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
           }
         >
           <ScrollView
-            className="flex-1 p-4"
+            className="flex-1 p-2.5"
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
-            contentContainerStyle={{ paddingBottom: 120 }}
+            contentContainerStyle={{ paddingBottom: 76 }}
           >
-            {/* Order Source Card (Counter / Takeaway / Swiggy / Zomato) */}
-            <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
-              <Text className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
+            <View className="bg-white rounded-xl p-3 mb-2.5 border border-slate-200">
+              <Text className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                 Order Channel
               </Text>
-              <View className="flex-row gap-2 flex-wrap">
+              <View className="flex-row gap-1.5 flex-wrap">
                 {[
                   { id: "COUNTER", label: "Counter", activeBg: "bg-blue-600 border-blue-600" },
-                  { id: "TAKEAWAY", label: "Takeaway", activeBg: "bg-slate-800 border-slate-800" },
-                  { id: "SWIGGY", label: "Swiggy", activeBg: "bg-emerald-600 border-emerald-600" },
-                  { id: "ZOMATO", label: "Zomato", activeBg: "bg-blue-800 border-blue-800" },
+                  { id: "TAKEAWAY", label: "Takeaway", activeBg: "bg-slate-900 border-slate-900" },
+                  { id: "SWIGGY", label: "Swiggy", activeBg: "bg-blue-700 border-blue-700" },
+                  { id: "ZOMATO", label: "Zomato", activeBg: "bg-slate-900 border-slate-900" },
                 ].map((ch) => (
                   <TouchableOpacity
                     key={ch.id}
                     onPress={() => handleOrderSourceChange(ch.id)}
-                    className={`px-3 py-2 rounded-xl border ${
-                      orderSource === ch.id ? ch.activeBg : "bg-gray-100 border-gray-200"
+                    className={`px-3 py-1.5 rounded-lg border ${
+                      orderSource === ch.id ? ch.activeBg : "bg-slate-100 border-slate-200"
                     }`}
                   >
                     <Text
@@ -1594,7 +1722,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               ) : null}
             </View>
 
-            {/* Customer Details Card */}
             <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
               <View className="flex-row justify-between items-center mb-3">
                 <Text className="text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -1657,7 +1784,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                   maxLength={15}
                 />
 
-                {/* Suggestions dropdown for previous visiting customer numbers */}
                 {showPhoneSuggestions && phoneSuggestions.length > 0 ? (
                   <View
                     style={{
@@ -1733,7 +1859,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                 ) : null}
               </View>
 
-              {/* Visit Count & Customer Profile Badge */}
               {activeCustomer ? (
                 <View className="bg-blue-50 border border-blue-200 rounded-xl p-3 my-2">
                   <View className="flex-row items-center justify-between">
@@ -1766,7 +1891,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
                 </View>
               ) : null}
 
-              {/* Discount & Free Foods Section */}
               <View className="mt-3 pt-3 border-t border-gray-200">
                 <Text className="text-xs font-bold text-gray-700 mb-2">
                   Custom Discount & Free Foods
@@ -1809,7 +1933,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </View>
             </View>
 
-            {/* Billed Items Summary Card */}
             <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
               <View className="flex-row justify-between items-center mb-3">
                 <Text className="text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -1906,7 +2029,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               ))}
             </View>
 
-            {/* Payment Mode Selection Card */}
             <View className="bg-white rounded-xl p-4 mb-4 border border-gray-200 shadow-sm">
               <Text className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
                 Payment Mode
@@ -1970,7 +2092,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               ) : null}
             </View>
 
-            {/* Grand Total Summary */}
             <View className="bg-white rounded-xl p-4 mb-6 border border-gray-200 shadow-sm">
               <View className="flex-row justify-between mb-2">
                 <Text className="text-xs text-gray-600">Subtotal</Text>
@@ -2016,7 +2137,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </View>
             </View>
 
-            {/* Print Target Option while Creating Invoice */}
             <View className="bg-white rounded-xl p-3.5 mb-4 border border-blue-200 shadow-sm">
               <View className="flex-row items-center justify-between mb-2">
                 <View className="flex-row items-center">
@@ -2061,7 +2181,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </View>
             </View>
 
-            {/* Finalize Button */}
             <TouchableOpacity
               onPress={handleGenerateInvoice}
               disabled={loading || cart.length === 0}
@@ -2084,7 +2203,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
       )}
       </View>
 
-      {/* ────────────────── SELECT CUSTOMER MODAL ────────────────── */}
       <Modal
         visible={showPartyModal}
         animationType="slide"
@@ -2165,7 +2283,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       </Modal>
 
-      {/* ────────────────── BILL & THERMAL PRINTER MODAL ────────────────── */}
       <Modal visible={showReceiptModal} animationType="fade" transparent={true}>
         <View className="flex-1 bg-black/60 justify-center items-center px-4">
           <View
@@ -2219,13 +2336,32 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </View>
             </View>
 
-            {/* WhatsApp Status Alert */}
             {whatsappSent ? (
               <View className="w-full bg-emerald-50 border border-emerald-300 rounded-xl p-2.5 mb-2.5 flex-row items-center justify-center">
                 <Ionicons name="checkmark-circle" size={17} color="#059669" />
                 <Text className="text-emerald-800 font-bold text-xs ml-1.5">
-                  PDF Bill Delivered to Customer's WhatsApp!
+                  PDF Bill Queued / Delivered to Customer's WhatsApp!
                 </Text>
+              </View>
+            ) : whatsappNotConnected ? (
+              <View className="w-full bg-red-50 border border-red-300 rounded-xl p-2.5 mb-2.5 flex-row items-center justify-between">
+                <View className="flex-row items-center flex-1 pr-2">
+                  <Ionicons name="warning" size={17} color="#DC2626" />
+                  <Text className="text-red-800 font-bold text-[11px] ml-1.5 flex-1">
+                    WhatsApp service is disconnected. Connect in Settings to auto-send bills.
+                  </Text>
+                </View>
+                {onOpenWhatsAppSettings ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowReceiptModal(false);
+                      onOpenWhatsAppSettings();
+                    }}
+                    className="bg-red-600 px-2.5 py-1 rounded-lg"
+                  >
+                    <Text className="text-white text-[10px] font-extrabold">Connect</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
 
@@ -2248,7 +2384,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </TouchableOpacity>
             ) : null}
 
-            {/* Share PDF Invoice */}
             <TouchableOpacity
               onPress={async () => {
                 setSharingPdf(true);
@@ -2279,7 +2414,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               )}
             </TouchableOpacity>
 
-            {/* ─── PRINT FOR SELECTOR (Customer / KOT / Both) ─── */}
             <View className="mb-2">
               <Text className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
                 Print For (Reflects on Printer):
@@ -2315,7 +2449,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </View>
             </View>
 
-            {/* ─── BLUETOOTH THERMAL PRINTER ACTION BUTTON ─── */}
             <TouchableOpacity
               onPress={handlePrintReceipt}
               disabled={printingBill}
@@ -2339,7 +2472,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               )}
             </TouchableOpacity>
 
-            {/* Quick 1-tap Bluetooth Printer Setup & Pairing Helper Button */}
             <TouchableOpacity
               onPress={() => setShowPrinterHelpModal(true)}
               className="w-full bg-blue-50 border border-blue-200 py-2 rounded-xl flex-row items-center justify-center mb-3"
@@ -2350,7 +2482,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </Text>
             </TouchableOpacity>
 
-            {/* Next Bill / Done */}
             <View className="flex-row gap-2">
               <TouchableOpacity
                 onPress={() => {
@@ -2377,7 +2508,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       </Modal>
 
-      {/* ────────────────── PARCEL SETUP MODAL (All Parcel or Mixed Parcel + Eat Here) ────────────────── */}
       <Modal visible={showParcelModal} transparent animationType="slide" onRequestClose={() => setShowParcelModal(false)}>
         <View className="flex-1 bg-black/50 justify-end sm:justify-center items-center">
           <View style={{ width: "100%", maxWidth: 460 }} className="bg-white rounded-t-3xl sm:rounded-2xl p-5 max-h-[85%]">
@@ -2495,7 +2625,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       </Modal>
 
-      {/* ────────────────── HOLD / RESUME BILLS MODAL ────────────────── */}
       <Modal visible={showHoldModal} transparent animationType="fade" onRequestClose={() => setShowHoldModal(false)}>
         <View className="flex-1 bg-black/50 justify-center items-center px-5">
           <View style={{ width: "100%", maxWidth: 440 }} className="bg-white rounded-2xl p-5 max-h-[82%]">
@@ -2569,7 +2698,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       </Modal>
 
-      {/* ────────────────── QUICK + ITEM MODAL ────────────────── */}
       <Modal visible={showQuickItemModal} transparent animationType="fade" onRequestClose={() => setShowQuickItemModal(false)}>
         <View className="flex-1 bg-black/50 justify-center items-center px-5">
           <View style={{ width: "100%", maxWidth: 400 }} className="bg-white rounded-2xl p-5">
@@ -2617,7 +2745,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       </Modal>
 
-      {/* ────────────────── TABLE & DINE-IN PICKER MODAL ────────────────── */}
       <Modal
         visible={showTablePicker}
         transparent
@@ -2636,7 +2763,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </TouchableOpacity>
             </View>
 
-            {/* PAX / Guest Count Selector */}
             <View className="py-3 border-b border-gray-100">
               <Text className="text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">Guest Count (PAX)</Text>
               <View className="flex-row items-center gap-2">
@@ -2658,7 +2784,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               </View>
             </View>
 
-            {/* Takeaway / Counter Billing Option */}
             <TouchableOpacity
               onPress={() => {
                 setSelectedTable(null);
@@ -2683,7 +2808,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
               {!selectedTable ? <Ionicons name="checkmark-circle" size={18} color="#2563EB" /> : null}
             </TouchableOpacity>
 
-            {/* Tables Grid */}
             <Text className="text-xs font-bold text-gray-600 uppercase tracking-wider mt-4 mb-2">
               Dine-in Tables ({allTables.length})
             </Text>
@@ -2739,7 +2863,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       </Modal>
 
-      {/* ────────────────── DYNAMIC UPI QR POPUP MODAL ────────────────── */}
       <DynamicUpiQrModal
         visible={showDynamicQrModal}
         onClose={() => setShowDynamicQrModal(false)}
@@ -2754,7 +2877,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         }}
       />
 
-      {/* ── Spice Level Selection Modal ── */}
       <Modal
         visible={!!selectedSpiceItem}
         transparent={true}
@@ -2828,7 +2950,6 @@ export default function InvoiceScreen({ user, onBack, onInvoiceSaved, editingInv
         </View>
       </Modal>
 
-      {/* ── Bluetooth Thermal Printer Connection Helper Modal ── */}
       <Modal
         visible={showPrinterHelpModal}
         transparent={true}

@@ -1,10 +1,7 @@
-/**
- * Unified POS Color Palette shared across Phone, Tablet, and Web.
- */
 export const THEME = {
   primary: "#2563EB",
   primaryDark: "#1D4ED8",
-  primaryDeep: "#1E40AF",
+  primaryDeep: "#1E3A8A",
   primaryLight: "#EFF6FF",
   primaryBorder: "#BFDBFE",
 
@@ -19,11 +16,19 @@ export const THEME = {
 
   success: "#059669",
   successLight: "#ECFDF5",
+  successBorder: "#A7F3D0",
+
   warning: "#D97706",
-  warningLight: "#FEF3C7",
+  warningLight: "#FFFBEB",
+  warningBorder: "#FDE68A",
+
   danger: "#DC2626",
   dangerLight: "#FEF2F2",
+  dangerBorder: "#FECACA",
+
+  indigo: "#4F46E5",
+  indigoLight: "#EEF2FF",
+  indigoBorder: "#C7D2FE",
 };
 
 export default THEME;
-

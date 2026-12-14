@@ -73,9 +73,6 @@ export function subscribeOfflineQueue(listener) {
   return () => listeners.delete(listener);
 }
 
-/**
- * Save an invoice locally when offline, optimistically deduct local stock and update cached dashboard stats.
- */
 export async function queueOfflineInvoice(payload, summary = {}) {
   const now = new Date();
   const shortTag = String(Date.now()).slice(-4);
@@ -115,7 +112,6 @@ export async function queueOfflineInvoice(payload, summary = {}) {
   ];
   await saveQueue(nextQueue);
 
-  // Optimistically update cached items stock & dashboard stats
   try {
     const cachedItems = await getCachedData("items_all");
     if (Array.isArray(cachedItems) && cachedItems.length > 0) {
@@ -155,9 +151,6 @@ export async function queueOfflineInvoice(payload, summary = {}) {
   };
 }
 
-/**
- * Flush pending offline invoices in FIFO order whenever connectivity returns.
- */
 export async function syncOfflineInvoices(createInvoiceFn, onSynced) {
   if (isSyncing) return { synced: 0, remaining: (await getPendingOfflineInvoices()).length };
   const queue = await getPendingOfflineInvoices();
@@ -176,10 +169,8 @@ export async function syncOfflineInvoices(createInvoiceFn, onSynced) {
         workingQueue = workingQueue.filter((q) => q.id !== job.id);
         await saveQueue(workingQueue);
       } else if (isNetworkErrorMessage(res?.message)) {
-        // Still offline: stop and retry on next trigger
         break;
       } else {
-        // Non-network validation error (keep remaining, skip unrecoverable job so queue doesn't jam)
         workingQueue = workingQueue.filter((q) => q.id !== job.id);
         await saveQueue(workingQueue);
       }
@@ -195,10 +186,6 @@ export async function syncOfflineInvoices(createInvoiceFn, onSynced) {
     isSyncing = false;
   }
 }
-
-// ============================================================
-// Offline Food / Inventory Items Queue (Create / Edit / Delete / Category)
-// ============================================================
 
 export async function getPendingOfflineItemOps() {
   if (Array.isArray(memoryItemOps)) {
@@ -388,7 +375,6 @@ export async function queueOfflineItemDelete(itemId) {
   const hadOfflineCreate = ops.some(
     (op) => op.type === "create" && String(op.targetId) === targetStr
   );
-  // Drop pending creates/updates for this item; only send DELETE if it already exists on server
   const filtered = ops.filter((op) => String(op.targetId) !== targetStr);
   const nextOps = hadOfflineCreate
     ? filtered

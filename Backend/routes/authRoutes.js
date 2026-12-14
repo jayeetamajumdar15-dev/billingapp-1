@@ -457,7 +457,6 @@ router.post("/register", async (req, res) => {
     });
     const token = generateToken(user._id);
 
-    // Send Welcome notification asynchronously from Company WhatsApp & Company Email
     enqueueJob("SEND_SYSTEM_WHATSAPP", {
       phone: cleanWa,
       message: `*Welcome to Bistromate!*\n\nHi ${user.name}, your restaurant & store *${user.businessName}* is now registered.\n\nLink your own store WhatsApp anytime inside Settings → WhatsApp 24/7 to send bills automatically to your customers!\n\n— *Bistromate* • Your Kitchen's Smart Partner`,

@@ -15,6 +15,7 @@ import {
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { api, setAuthToken } from "../config/api";
 import { useResponsive } from "../utils/responsive";
+import { THEME } from "../config/theme";
 
 export default function LoginScreen({ onNavigate, onLoginSuccess }) {
   const { isWide } = useResponsive();
@@ -205,14 +206,14 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
       style={{ flex: 1 }}
     >
       <ScrollView
-        style={{ flex: 1, backgroundColor: isWide ? "#F8FAFC" : "#FFFFFF" }}
+        style={{ flex: 1, backgroundColor: isWide ? "#F1F5F9" : "#FFFFFF" }}
         contentContainerStyle={{
           flexGrow: 1,
-          justifyContent: isWide ? "center" : "space-between",
+          justifyContent: isWide ? "center" : "flex-start",
           alignItems: "center",
           paddingHorizontal: 20,
-          paddingTop: isWide ? 32 : 44,
-          paddingBottom: 28,
+          paddingTop: isWide ? 28 : 24,
+          paddingBottom: 32,
         }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -220,241 +221,336 @@ export default function LoginScreen({ onNavigate, onLoginSuccess }) {
         <View
           style={{
             width: "100%",
-            maxWidth: 440,
+            maxWidth: isWide ? 920 : 460,
             backgroundColor: "#FFFFFF",
-            borderRadius: isWide ? 20 : 0,
-            padding: isWide ? 32 : 0,
+            borderRadius: isWide ? 28 : 0,
+            overflow: isWide ? "hidden" : "visible",
+            flexDirection: isWide ? "row" : "column",
             borderWidth: isWide ? 1 : 0,
             borderColor: "#E2E8F0",
             shadowColor: isWide ? "#0F172A" : "transparent",
-            shadowOpacity: isWide ? 0.06 : 0,
-            shadowRadius: 20,
-            elevation: isWide ? 3 : 0,
+            shadowOpacity: isWide ? 0.08 : 0,
+            shadowRadius: 28,
+            elevation: isWide ? 5 : 0,
           }}
         >
-          {/* Header Bar */}
-          <View className="flex-row items-center justify-between mb-4">
-            <TouchableOpacity
-              onPress={() => onNavigate("welcome")}
-              className="w-10 h-10 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
-            >
-              <Ionicons name="arrow-back" size={20} color="#334155" />
-            </TouchableOpacity>
-            <View className="w-10 h-10" />
-          </View>
-
-          {/* Logo & Headline */}
-          <View className="items-center mb-6">
-            <View className="w-16 h-16 rounded-2xl overflow-hidden bg-[#10353B] items-center justify-center shadow-sm mb-3 border border-slate-200">
-              <Image
-                source={require("../../assets/bistromate_logo.png")}
-                style={{ width: 56, height: 56 }}
-                resizeMode="contain"
-              />
-            </View>
-            <Text className="text-2xl font-black text-slate-900 text-center tracking-tight">
-              Bistromate
-            </Text>
-            <Text className="text-xs font-medium text-slate-500 text-center mt-1">
-              Sign in to your restaurant & billing workspace
-            </Text>
-          </View>
-
-          {/* Inline Error Banner */}
-          {errorMessage ? (
-            <View className="mb-4 bg-red-50 border border-red-200 rounded-xl p-3 flex-row items-start">
-              <Ionicons name="alert-circle" size={18} color="#DC2626" style={{ marginTop: 1, marginRight: 8 }} />
-              <Text className="flex-1 text-xs text-red-700 font-medium leading-4">{errorMessage}</Text>
-              <TouchableOpacity onPress={() => setErrorMessage("")} className="ml-2 p-0.5">
-                <Ionicons name="close" size={16} color="#DC2626" />
-              </TouchableOpacity>
-            </View>
-          ) : null}
-
-          {/* Tab Selection */}
-          <View className="flex-row bg-slate-100 p-1 rounded-xl mb-5">
-            <TouchableOpacity
-              onPress={() => {
-                setUseOtp(false);
-                setErrorMessage("");
+          {isWide && (
+            <View
+              style={{
+                flex: 0.9,
+                backgroundColor: "#0F172A",
+                padding: 34,
+                justifyContent: "space-between",
               }}
-              activeOpacity={0.7}
-              className={`flex-1 py-2.5 rounded-lg items-center ${!useOtp ? "bg-white shadow-xs" : ""}`}
             >
-              <Text className={`text-xs font-bold ${!useOtp ? "text-blue-600" : "text-slate-500"}`}>
-                Password Login
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => {
-                setUseOtp(true);
-                setErrorMessage("");
-              }}
-              activeOpacity={0.7}
-              className={`flex-1 py-2.5 rounded-lg items-center ${useOtp ? "bg-white shadow-xs" : ""}`}
-            >
-              <Text className={`text-xs font-bold ${useOtp ? "text-blue-600" : "text-slate-500"}`}>
-                WhatsApp / OTP Code
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Identifier Input */}
-          <View className="mb-3.5">
-            <Text className="text-xs font-bold text-slate-700 mb-1.5">
-              {useOtp ? "WhatsApp / Phone or Email" : "Email or Phone Number"}
-            </Text>
-            <TextInput
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-900"
-              placeholder="user@business.com or 9876543210"
-              placeholderTextColor="#94A3B8"
-              value={identifier}
-              onChangeText={(text) => {
-                setIdentifier(text);
-                if (errorMessage) setErrorMessage("");
-              }}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-          </View>
-
-          {/* Password or OTP Inputs */}
-          {!useOtp ? (
-            <View className="mb-5">
-              <View className="flex-row justify-between items-center mb-1.5">
-                <Text className="text-xs font-bold text-slate-700">Password</Text>
-                <TouchableOpacity onPress={openForgotModal}>
-                  <Text className="text-xs font-bold text-blue-600">Forgot Password?</Text>
-                </TouchableOpacity>
-              </View>
-              <View className="flex-row items-center w-full bg-slate-50 border border-slate-200 rounded-xl px-4">
-                <TextInput
-                  className="flex-1 py-3 text-sm text-slate-900"
-                  placeholder="Enter your password"
-                  placeholderTextColor="#94A3B8"
-                  value={password}
-                  onChangeText={(text) => {
-                    setPassword(text);
-                    if (errorMessage) setErrorMessage("");
-                  }}
-                  secureTextEntry={!showPassword}
-                />
+              <View>
                 <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
-                  className="p-1.5 ml-1"
+                  onPress={() => onNavigate("welcome")}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    alignSelf: "flex-start",
+                    backgroundColor: "rgba(255,255,255,0.08)",
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    marginBottom: 28,
+                  }}
                 >
-                  <Ionicons
-                    name={showPassword ? "eye-off-outline" : "eye-outline"}
-                    size={20}
-                    color="#64748B"
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : (
-            <View className="mb-5">
-              {!identifier.includes("@") ? (
-                <View className="mb-3">
-                  <Text className="text-xs font-bold text-slate-700 mb-1.5">
-                    Email for OTP (Optional fallback)
+                  <Ionicons name="arrow-back" size={14} color="#E2E8F0" />
+                  <Text style={{ color: "#E2E8F0", fontSize: 11.5, fontWeight: "700", marginLeft: 6 }}>
+                    Back
                   </Text>
-                  <TextInput
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900"
-                    placeholder="your@email.com"
-                    placeholderTextColor="#94A3B8"
-                    value={otpEmail}
-                    onChangeText={setOtpEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                  />
+                </TouchableOpacity>
+
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 20 }}>
+                  <View
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 14,
+                      backgroundColor: "#10353B",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginRight: 12,
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.18)",
+                    }}
+                  >
+                    <Image
+                      source={require("../../assets/bistromate_logo.png")}
+                      style={{ width: 40, height: 40 }}
+                      resizeMode="contain"
+                    />
+                  </View>
+                  <View>
+                    <Text style={{ color: "#FFFFFF", fontSize: 20, fontWeight: "900" }}>
+                      Bistromate
+                    </Text>
+                    <Text style={{ color: "#93C5FD", fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1.2 }}>
+                      POS & Restaurant OS
+                    </Text>
+                  </View>
                 </View>
-              ) : null}
-              <View className="flex-row justify-between items-center mb-1.5">
-                <Text className="text-xs font-bold text-slate-700">Verification Code</Text>
-                <TouchableOpacity onPress={() => handleSendOtp()}>
-                  <Text className="text-xs font-bold text-blue-600">
-                    {otpSent ? "Resend Code" : "Get Code"}
-                  </Text>
-                </TouchableOpacity>
+
+                <Text style={{ color: "#FFFFFF", fontSize: 24, fontWeight: "900", lineHeight: 30, marginBottom: 10 }}>
+                  Welcome back to your counter.
+                </Text>
+                <Text style={{ color: "#94A3B8", fontSize: 13, lineHeight: 19 }}>
+                  Access live tables, thermal billing, WhatsApp invoices, inventory recipes, and 55+ reports.
+                </Text>
               </View>
-              <TextInput
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-900 tracking-widest text-center font-bold"
-                placeholder="6-digit code"
-                placeholderTextColor="#94A3B8"
-                value={otpCode}
-                onChangeText={(text) => {
-                  setOtpCode(text);
-                  if (errorMessage) setErrorMessage("");
+
+              <View
+                style={{
+                  backgroundColor: "rgba(37,99,235,0.16)",
+                  borderWidth: 1,
+                  borderColor: "rgba(147,197,253,0.25)",
+                  borderRadius: 16,
+                  padding: 14,
                 }}
-                keyboardType="number-pad"
-                maxLength={6}
-              />
+              >
+                <Text style={{ color: "#93C5FD", fontSize: 11, fontWeight: "800", textTransform: "uppercase", marginBottom: 4 }}>
+                  Quick Tip
+                </Text>
+                <Text style={{ color: "#E2E8F0", fontSize: 12, lineHeight: 17 }}>
+                  Use WhatsApp OTP login anytime for password-free instant access on any counter device.
+                </Text>
+              </View>
             </View>
           )}
 
-          {/* Submit Sign In Button */}
-          <TouchableOpacity
-            onPress={handleLogin}
-            disabled={loading}
-            activeOpacity={0.8}
-            className="w-full bg-blue-600 py-3.5 rounded-xl items-center shadow-sm shadow-blue-500/20 active:bg-blue-700"
-          >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text className="text-white font-bold text-sm">Sign in</Text>
+          <View style={{ flex: 1.1, padding: isWide ? 36 : 0 }}>
+            {!isWide && (
+              <View className="flex-row items-center justify-between mb-4">
+                <TouchableOpacity
+                  onPress={() => onNavigate("welcome")}
+                  className="w-10 h-10 rounded-xl bg-slate-100 items-center justify-center active:bg-slate-200"
+                >
+                  <Ionicons name="arrow-back" size={20} color="#334155" />
+                </TouchableOpacity>
+                <View className="bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+                  <Text className="text-[10px] font-extrabold text-blue-700 uppercase">Store Sign In</Text>
+                </View>
+              </View>
             )}
-          </TouchableOpacity>
 
-          {/* Register Link */}
-          <TouchableOpacity
-            onPress={() => onNavigate("register")}
-            className="items-center mt-5"
-          >
-            <Text className="text-xs font-semibold text-slate-600">
-              Don't have an account? <Text className="text-blue-600 font-bold">Create account</Text>
-            </Text>
-          </TouchableOpacity>
+            <View className={isWide ? "mb-5" : "items-center mb-5"}>
+              {!isWide && (
+                <View className="w-16 h-16 rounded-2xl overflow-hidden bg-[#10353B] items-center justify-center shadow-sm mb-3 border border-slate-200">
+                  <Image
+                    source={require("../../assets/bistromate_logo.png")}
+                    style={{ width: 54, height: 54 }}
+                    resizeMode="contain"
+                  />
+                </View>
+              )}
+              <Text className={`text-2xl font-black text-slate-900 tracking-tight ${isWide ? "text-left" : "text-center"}`}>
+                Sign in to Bistromate
+              </Text>
+              <Text className={`text-xs font-medium text-slate-500 mt-1 ${isWide ? "text-left" : "text-center"}`}>
+                Enter your store credentials or sign in via WhatsApp OTP
+              </Text>
+            </View>
 
-          {/* Quick WhatsApp Shortcut */}
-          <View className="items-center mt-6">
+            {errorMessage ? (
+              <View className="mb-4 bg-red-50 border border-red-200 rounded-xl p-3 flex-row items-start">
+                <Ionicons name="alert-circle" size={18} color="#DC2626" style={{ marginTop: 1, marginRight: 8 }} />
+                <Text className="flex-1 text-xs text-red-700 font-semibold leading-4">{errorMessage}</Text>
+                <TouchableOpacity onPress={() => setErrorMessage("")} className="ml-2 p-0.5">
+                  <Ionicons name="close" size={16} color="#DC2626" />
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            <View className="flex-row bg-slate-100 p-1 rounded-xl mb-5 border border-slate-200">
+              <TouchableOpacity
+                onPress={() => {
+                  setUseOtp(false);
+                  setErrorMessage("");
+                }}
+                activeOpacity={0.7}
+                className={`flex-1 py-2.5 rounded-lg items-center flex-row justify-center ${!useOtp ? "bg-white shadow-xs" : ""}`}
+              >
+                <Ionicons name="lock-closed-outline" size={13} color={!useOtp ? THEME.primary : "#64748B"} />
+                <Text className={`text-xs font-extrabold ml-1.5 ${!useOtp ? "text-blue-600" : "text-slate-500"}`}>
+                  Password Login
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setUseOtp(true);
+                  setErrorMessage("");
+                }}
+                activeOpacity={0.7}
+                className={`flex-1 py-2.5 rounded-lg items-center flex-row justify-center ${useOtp ? "bg-white shadow-xs" : ""}`}
+              >
+                <Ionicons name="logo-whatsapp" size={13} color={useOtp ? THEME.success : "#64748B"} />
+                <Text className={`text-xs font-extrabold ml-1.5 ${useOtp ? "text-emerald-700" : "text-slate-500"}`}>
+                  WhatsApp / OTP
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View className="mb-3.5">
+              <Text className="text-xs font-bold text-slate-700 mb-1.5">
+                {useOtp ? "WhatsApp / Phone or Email" : "Email or Phone Number"}
+              </Text>
+              <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-xl px-3.5">
+                <Ionicons name="person-outline" size={17} color="#64748B" />
+                <TextInput
+                  className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
+                  placeholder="user@business.com or 9876543210"
+                  placeholderTextColor="#94A3B8"
+                  value={identifier}
+                  onChangeText={(text) => {
+                    setIdentifier(text);
+                    if (errorMessage) setErrorMessage("");
+                  }}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+              </View>
+            </View>
+
+            {!useOtp ? (
+              <View className="mb-5">
+                <View className="flex-row justify-between items-center mb-1.5">
+                  <Text className="text-xs font-bold text-slate-700">Password</Text>
+                  <TouchableOpacity onPress={openForgotModal}>
+                    <Text className="text-xs font-bold text-blue-600">Forgot Password?</Text>
+                  </TouchableOpacity>
+                </View>
+                <View className="flex-row items-center w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5">
+                  <Ionicons name="key-outline" size={17} color="#64748B" />
+                  <TextInput
+                    className="flex-1 py-3 ml-2.5 text-sm text-slate-900 font-medium"
+                    placeholder="Enter your password"
+                    placeholderTextColor="#94A3B8"
+                    value={password}
+                    onChangeText={(text) => {
+                      setPassword(text);
+                      if (errorMessage) setErrorMessage("");
+                    }}
+                    secureTextEntry={!showPassword}
+                  />
+                  <TouchableOpacity
+                    onPress={() => setShowPassword(!showPassword)}
+                    className="p-1.5 ml-1"
+                  >
+                    <Ionicons
+                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      size={19}
+                      color="#64748B"
+                    />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <View className="mb-5">
+                {!identifier.includes("@") ? (
+                  <View className="mb-3">
+                    <Text className="text-xs font-bold text-slate-700 mb-1.5">
+                      Email for OTP (Optional fallback)
+                    </Text>
+                    <View className="flex-row items-center bg-slate-50 border border-slate-200 rounded-xl px-3.5">
+                      <Ionicons name="mail-outline" size={17} color="#64748B" />
+                      <TextInput
+                        className="flex-1 py-2.5 ml-2.5 text-sm text-slate-900"
+                        placeholder="your@email.com"
+                        placeholderTextColor="#94A3B8"
+                        value={otpEmail}
+                        onChangeText={setOtpEmail}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                      />
+                    </View>
+                  </View>
+                ) : null}
+                <View className="flex-row justify-between items-center mb-1.5">
+                  <Text className="text-xs font-bold text-slate-700">6-Digit Verification Code</Text>
+                  <TouchableOpacity onPress={() => handleSendOtp()}>
+                    <Text className="text-xs font-extrabold text-blue-600">
+                      {otpSent ? "Resend Code" : "Send Code"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-base text-slate-900 tracking-widest text-center font-extrabold"
+                  placeholder="000000"
+                  placeholderTextColor="#94A3B8"
+                  value={otpCode}
+                  onChangeText={(text) => {
+                    setOtpCode(text);
+                    if (errorMessage) setErrorMessage("");
+                  }}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                />
+              </View>
+            )}
+
+            <TouchableOpacity
+              onPress={handleLogin}
+              disabled={loading}
+              activeOpacity={0.85}
+              className="w-full bg-blue-600 py-3.5 rounded-xl items-center shadow-sm active:bg-blue-700 flex-row justify-center"
+            >
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <Text className="text-white font-extrabold text-sm">Sign In</Text>
+                  <Ionicons name="arrow-forward" size={16} color="#FFFFFF" style={{ marginLeft: 6 }} />
+                </>
+              )}
+            </TouchableOpacity>
+
             <TouchableOpacity
               onPress={handleWhatsAppShortcut}
               activeOpacity={0.8}
-              className="flex-row items-center bg-emerald-50 border border-emerald-300 px-5 py-2.5 rounded-xl shadow-xs"
+              className="mt-3 flex-row items-center justify-center bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-xl"
             >
               <MaterialIcons name="whatsapp" size={18} color="#059669" />
               <Text className="text-emerald-800 font-bold text-xs ml-2">
                 Quick Login with WhatsApp OTP
               </Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => onNavigate("register")}
+              className="items-center mt-5"
+            >
+              <Text className="text-xs font-semibold text-slate-600">
+                Don't have an account? <Text className="text-blue-600 font-extrabold">Create store account</Text>
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
 
-      {/* Forgot Password Modal */}
       <Modal visible={showForgotModal} transparent animationType="fade" onRequestClose={() => setShowForgotModal(false)}>
-        <View className="flex-1 bg-black/50 justify-center items-center px-5">
-          <View style={{ width: "100%", maxWidth: 420 }} className="bg-white rounded-2xl p-6 shadow-xl">
+        <View className="flex-1 bg-slate-900/60 justify-center items-center px-5">
+          <View style={{ width: "100%", maxWidth: 420 }} className="bg-white rounded-3xl p-6 shadow-2xl border border-slate-200">
             <View className="flex-row items-center justify-between mb-3">
               <View className="flex-row items-center">
-                <View className="w-9 h-9 rounded-full bg-blue-50 items-center justify-center mr-2.5">
+                <View className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 items-center justify-center mr-2.5">
                   <Ionicons name="key-outline" size={18} color="#2563EB" />
                 </View>
-                <Text className="text-lg font-extrabold text-slate-900">Reset Password</Text>
+                <Text className="text-lg font-black text-slate-900">Reset Password</Text>
               </View>
-              <TouchableOpacity onPress={() => setShowForgotModal(false)} className="p-1">
-                <Ionicons name="close" size={22} color="#64748B" />
+              <TouchableOpacity onPress={() => setShowForgotModal(false)} className="w-8 h-8 rounded-full bg-slate-100 items-center justify-center">
+                <Ionicons name="close" size={18} color="#64748B" />
               </TouchableOpacity>
             </View>
 
             {forgotError ? (
-              <View className="mb-3 bg-red-50 border border-red-200 rounded-lg p-2.5 flex-row items-center">
+              <View className="mb-3 bg-red-50 border border-red-200 rounded-xl p-2.5 flex-row items-center">
                 <Ionicons name="alert-circle" size={16} color="#DC2626" style={{ marginRight: 6 }} />
                 <Text className="flex-1 text-xs text-red-700 font-medium">{forgotError}</Text>
               </View>
             ) : (
-              <Text className="text-xs text-slate-500 mb-4">
+              <Text className="text-xs text-slate-500 mb-4 leading-4">
                 {forgotStep === 1
                   ? "Enter your registered mobile number or email. We will send a 6-digit OTP to your verified WhatsApp & Email."
                   : forgotMessage}

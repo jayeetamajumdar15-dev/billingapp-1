@@ -6,9 +6,6 @@ import tableRoutes from "../routes/tableRoutes.js";
 import inventoryRoutes from "../routes/inventoryRoutes.js";
 import { createServiceApp } from "./createServiceApp.js";
 
-/**
- * Core API & Catalog Microservice (Auth, Parties, Inventory, Dashboard, Tables).
- */
 const app = createServiceApp({
   serviceName: "core-service",
   defaultPort: process.env.CORE_SERVICE_PORT || 5001,

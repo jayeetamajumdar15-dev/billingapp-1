@@ -20,7 +20,7 @@ const areaSchema = new mongoose.Schema(
     },
     serviceChargeRate: {
       type: Number,
-      default: 0, // e.g. 5 for 5% service tax / service charge
+      default: 0,
       min: 0,
       max: 100,
     },

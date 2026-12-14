@@ -17,7 +17,6 @@ export default function UpdateModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onDismiss}>
       <View className="flex-1 bg-black/60 items-center justify-center p-6">
         <View className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl items-center border border-gray-100">
-          {/* Icon Header */}
           <View
             className={`w-16 h-16 rounded-2xl items-center justify-center mb-4 ${
               isOta ? "bg-blue-100" : "bg-emerald-100"
@@ -30,14 +29,12 @@ export default function UpdateModal({
             />
           </View>
 
-          {/* Title */}
           <Text className="text-xl font-extrabold text-gray-900 text-center">
             {isOta
               ? "Update Ready to Apply"
               : `New Version ${updateInfo.version || ""} Available`}
           </Text>
 
-          {/* Description */}
           <Text className="text-gray-600 text-xs text-center mt-2 leading-5">
             {updateInfo.notes ||
               (isOta
@@ -45,7 +42,6 @@ export default function UpdateModal({
                 : "A new version of the APK is available with latest bug fixes and improvements.")}
           </Text>
 
-          {/* Version badge if APK */}
           {!isOta && updateInfo.version && (
             <View className="bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full mt-3">
               <Text className="text-emerald-700 text-xs font-bold">
@@ -54,7 +50,6 @@ export default function UpdateModal({
             </View>
           )}
 
-          {/* Action Buttons */}
           <View className="w-full mt-6 space-y-2">
             <TouchableOpacity
               activeOpacity={0.85}

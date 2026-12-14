@@ -16,13 +16,11 @@ import {
   generateUniversalReportCsv,
   generateUniversalReportPdf,
 } from "../services/reportsEngine.js";
+import { enrichPartiesWithInvoiceStats } from "../services/partyStatsService.js";
 
 const router = express.Router();
 router.use(protect);
 
-// ─── 50+ REPORTS ENGINE ENDPOINTS ──────────────────────────────────────────
-
-// 1. Get Catalog of 50+ Reports & Categories
 router.get("/catalog", (req, res) => {
   return res.status(200).json({
     success: true,
@@ -32,7 +30,6 @@ router.get("/catalog", (req, res) => {
   });
 });
 
-// 2. Run any specific report by ID
 router.get("/run/:reportId", async (req, res) => {
   try {
     const { reportId } = req.params;
@@ -47,7 +44,6 @@ router.get("/run/:reportId", async (req, res) => {
   }
 });
 
-// 3. Export any specific report as PDF or CSV
 router.get("/export/:reportId", async (req, res) => {
   try {
     const { reportId } = req.params;
@@ -63,7 +59,6 @@ router.get("/export/:reportId", async (req, res) => {
       res.setHeader("Content-Disposition", `attachment; filename="${safeTitle}.csv"`);
       return res.status(200).send(csvData);
     } else {
-      // PDF export
       const storeInfo = {
         businessName: req.user.businessName || "Bistromate",
         phone: req.user.phone || req.user.whatsappNumber || "",
@@ -126,6 +121,11 @@ async function fetchSalesData(userId, query) {
   if (query.orderSource) {
     filter.orderSource = query.orderSource.toUpperCase();
   }
+  if (query.saleMode) {
+    const m = String(query.saleMode).trim().toUpperCase();
+    if (m === "EXHIBITION") filter.saleMode = "EXHIBITION";
+    else if (m === "SHOP") filter.saleMode = { $ne: "EXHIBITION" };
+  }
 
   const invoices = await Invoice.find(filter)
     .sort({ invoiceDate: -1, createdAt: -1 })
@@ -142,12 +142,24 @@ async function fetchSalesData(userId, query) {
   let zomatoOrders = 0;
   let totalCounter = 0;
   let counterOrders = 0;
+  let totalShopSales = 0;
+  let shopOrders = 0;
+  let totalExhibitionSales = 0;
+  let exhibitionOrders = 0;
 
   for (const inv of invoices) {
     const total = Number(inv.grandTotal || 0);
     totalSales += total;
     totalDiscount += Number(inv.discountTotal || 0) + Number(inv.regularDiscountAmount || 0);
     totalTax += Number(inv.taxTotal || 0);
+
+    if (inv.saleMode === "EXHIBITION") {
+      totalExhibitionSales += total;
+      exhibitionOrders += 1;
+    } else {
+      totalShopSales += total;
+      shopOrders += 1;
+    }
 
     if (inv.paymentMode === "CASH") {
       totalCash += total;
@@ -187,6 +199,10 @@ async function fetchSalesData(userId, query) {
       zomatoOrders,
       totalCounter,
       counterOrders,
+      totalShopSales,
+      shopOrders,
+      totalExhibitionSales,
+      exhibitionOrders,
     },
     invoices,
   };
@@ -299,7 +315,26 @@ router.get("/inventory/csv", async (req, res) => {
 
 router.get("/parties/pdf", async (req, res) => {
   try {
-    const parties = await Party.find({ userId: req.user._id }).sort({ balance: -1, name: 1 }).lean();
+    const rawParties = await Party.find({ userId: req.user._id }).sort({ balance: -1, totalSpent: -1, name: 1 }).lean();
+    let parties = await enrichPartiesWithInvoiceStats(req.user._id, rawParties);
+
+    const vipThreshold = Number(req.user?.vipVisitThreshold) || 3;
+    if (req.query.filter === "vip") {
+      parties = parties.filter((p) => p.isRegular || (Number(p.visitCount) || 0) >= vipThreshold);
+    } else if (req.query.type === "customer" || req.query.type === "supplier") {
+      parties = parties.filter((p) => p.type === req.query.type);
+    }
+
+    parties.sort((a, b) => {
+      const balDiff = (Number(b.balance) || 0) - (Number(a.balance) || 0);
+      if (balDiff !== 0) return balDiff;
+      const spentDiff = (Number(b.totalSpent) || 0) - (Number(a.totalSpent) || 0);
+      if (spentDiff !== 0) return spentDiff;
+      const visitDiff = (Number(b.visitCount) || 0) - (Number(a.visitCount) || 0);
+      if (visitDiff !== 0) return visitDiff;
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
+
     const pdfBuffer = await generatePartyReportPdf(parties, req.user);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
@@ -314,12 +349,18 @@ router.get("/parties/pdf", async (req, res) => {
 
 router.get("/parties/csv", async (req, res) => {
   try {
-    const parties = await Party.find({ userId: req.user._id }).sort({ balance: -1, name: 1 }).lean();
-    let csv = "Customer Name,Phone,Type,Is Regular,Visits,Total Spent,Udhar Balance\n";
+    const rawParties = await Party.find({ userId: req.user._id }).sort({ balance: -1, totalSpent: -1, name: 1 }).lean();
+    const parties = await enrichPartiesWithInvoiceStats(req.user._id, rawParties);
+    let csv = "Customer Name,Phone,Type,Is Regular,Visits,Total Spent,Udhar Balance,Last Visit\n";
 
     for (const p of parties) {
       const name = `"${(p.name || "").replace(/"/g, '""')}"`;
-      csv += `${name},${p.phone || ""},${p.type || "customer"},${p.isRegular ? "YES" : "NO"},${p.visitCount || 1},${p.totalSpent || 0},${p.balance || 0}\n`;
+      const phone = p.phone && p.phone !== "0000000000" ? p.phone : (p.whatsappNumber && p.whatsappNumber !== "0000000000" ? p.whatsappNumber : "");
+      const visits = Math.max(0, Number(p.visitCount ?? 0) || 0);
+      const totalSpent = Number(p.totalSpent ?? 0) || 0;
+      const balance = Number(p.balance ?? 0) || 0;
+      const lastVisit = p.lastVisitDate ? new Date(p.lastVisitDate).toLocaleDateString("en-IN") : "";
+      csv += `${name},${phone},${p.type || "customer"},${p.isRegular ? "YES" : "NO"},${visits},${totalSpent},${balance},${lastVisit}\n`;
     }
 
     res.setHeader("Content-Type", "text/csv");
@@ -333,7 +374,6 @@ router.get("/parties/csv", async (req, res) => {
   }
 });
 
-// Top selling items per day (supports 7, 30, 365 days / yearly)
 router.get("/top-items", async (req, res) => {
   try {
     const userId = mongoose.Types.ObjectId.isValid(req.user._id)
@@ -351,6 +391,9 @@ router.get("/top-items", async (req, res) => {
         { invoiceDate: { $gte: startDate } },
       ],
     };
+    const rawSaleMode = String(req.query.saleMode || "").trim().toUpperCase();
+    if (rawSaleMode === "EXHIBITION") matchStage.saleMode = "EXHIBITION";
+    else if (rawSaleMode === "SHOP") matchStage.saleMode = { $ne: "EXHIBITION" };
 
     const results = await Invoice.aggregate([
       { $match: matchStage },
@@ -407,7 +450,6 @@ router.get("/top-items", async (req, res) => {
       },
     ]);
 
-    // Also get overall yearly top items
     const overallTop = await Invoice.aggregate([
       { $match: matchStage },
       { $unwind: "$items" },
@@ -455,7 +497,6 @@ router.get("/top-items", async (req, res) => {
   }
 });
 
-// Category-wise selling per day for the whole year
 router.get("/category-sales", async (req, res) => {
   try {
     const userId = mongoose.Types.ObjectId.isValid(req.user._id)
@@ -473,6 +514,9 @@ router.get("/category-sales", async (req, res) => {
         { invoiceDate: { $gte: startDate } },
       ],
     };
+    const rawSaleMode = String(req.query.saleMode || "").trim().toUpperCase();
+    if (rawSaleMode === "EXHIBITION") matchStage.saleMode = "EXHIBITION";
+    else if (rawSaleMode === "SHOP") matchStage.saleMode = { $ne: "EXHIBITION" };
 
     const dailyResults = await Invoice.aggregate([
       { $match: matchStage },
@@ -572,7 +616,6 @@ router.get("/category-sales", async (req, res) => {
       },
     ]);
 
-    // Yearly summary by category
     const yearlyCategorySummary = await Invoice.aggregate([
       { $match: matchStage },
       { $unwind: "$items" },
@@ -640,5 +683,4 @@ router.get("/category-sales", async (req, res) => {
 });
 
 export default router;
-
 

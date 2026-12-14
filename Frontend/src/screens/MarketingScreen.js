@@ -21,6 +21,7 @@ import { showToast } from "../utils/toast";
 import { getCachedData, setCachedData, getMemoryCachedData } from "../utils/localCache";
 import { useResponsive, ResponsiveContainer } from "../utils/responsive";
 import { THEME } from "../config/theme";
+import ScreenHeader from "../components/ScreenHeader";
 
 const MARKETING_TEMPLATES = [
   {
@@ -38,8 +39,8 @@ const MARKETING_TEMPLATES = [
     title: "New Arrivals & Stock",
     tag: "Stock",
     icon: "sparkles",
-    color: "#059669",
-    bg: "#ECFDF5",
+    color: "#0F172A",
+    bg: "#F1F5F9",
     message:
       "Exciting news from {STORE}! Our newest collection and fresh items have just arrived. Drop by our store or message us right here for fast delivery!",
   },
@@ -48,8 +49,8 @@ const MARKETING_TEMPLATES = [
     title: "VIP Member Reward",
     tag: "VIP",
     icon: "star",
-    color: "#D97706",
-    bg: "#FEF3C7",
+    color: "#2563EB",
+    bg: "#EFF6FF",
     message:
       "Dear Valued VIP Customer, as a thank you for your regular patronage with {STORE}, we have an exclusive perk waiting on your next visit! Show this message at the counter to redeem.",
   },
@@ -58,8 +59,8 @@ const MARKETING_TEMPLATES = [
     title: "Festive Deals",
     tag: "Festive",
     icon: "gift",
-    color: "#2563EB",
-    bg: "#EFF6FF",
+    color: "#0F172A",
+    bg: "#F1F5F9",
     message:
       "Warm festive wishes from {STORE}! Celebrate with your loved ones and enjoy our seasonal discounts. We look forward to serving you!",
   },
@@ -68,8 +69,8 @@ const MARKETING_TEMPLATES = [
     title: "Welcome Back 10%",
     tag: "Win-back",
     icon: "heart",
-    color: "#DC2626",
-    bg: "#FEF2F2",
+    color: "#2563EB",
+    bg: "#EFF6FF",
     message:
       "It has been a while since we saw you at {STORE}! We would love to welcome you back with a special 10% discount on your next visit. Show this message at checkout!",
   },
@@ -84,14 +85,12 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
   const [generatingCatalogue, setGeneratingCatalogue] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
 
-  // Broadcast state
   const [customBroadcastMsg, setCustomBroadcastMsg] = useState("");
   const [broadcastAudience, setBroadcastAudience] = useState("all");
   const [autoSendViaServer, setAutoSendViaServer] = useState(Boolean(user?.whatsappLinked));
   const [broadcasting, setBroadcasting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Bulk Dispatcher Queue Modal State
   const [queueModalVisible, setQueueModalVisible] = useState(false);
   const [queueRecipients, setQueueRecipients] = useState([]);
   const [currentQueueIndex, setCurrentQueueIndex] = useState(0);
@@ -274,43 +273,33 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
   const targetCount = broadcastAudience === "vips" ? vipCount : totalCustomers;
 
   return (
-    <View style={{ flex: 1, backgroundColor: THEME.surface }} className="flex-1 bg-slate-50">
-      {/* ── Unified Brand Header ── */}
-      <View style={{ paddingTop: headerTopPadding, backgroundColor: THEME.primary }} className="px-4 pb-4 shadow-sm">
-        <ResponsiveContainer maxWidth={1120} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <View className="flex-row items-center flex-1">
-            {!isWide && (
-              <TouchableOpacity onPress={onOpenDrawer} className="mr-2 p-1">
-                <Ionicons name="menu" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
-            )}
-            {onBack && !isWide ? (
-              <TouchableOpacity
-                onPress={onBack}
-                className="flex-row items-center bg-white/20 px-2.5 py-1 rounded-lg mr-2.5"
-              >
-                <Ionicons name="arrow-back" size={14} color="#FFFFFF" />
-                <Text className="text-white text-xs font-bold ml-1">Back</Text>
-              </TouchableOpacity>
-            ) : null}
-            <View className="flex-1">
-              <Text className="text-white text-xl font-black tracking-tight">Marketing Hub</Text>
-              <Text className="text-blue-100 text-[11px] font-medium mt-0.5">
-                WhatsApp Campaigns · Digital Catalogues · VIP Retention
-              </Text>
-            </View>
-          </View>
-
+    <View style={{ flex: 1, backgroundColor: THEME.surface }}>
+      <ScreenHeader
+        title="Marketing Hub"
+        subtitle="WhatsApp Campaigns · Digital Catalogues · VIP Retention"
+        icon="megaphone"
+        onOpenDrawer={onOpenDrawer}
+        onBack={onBack}
+        rightActions={
           <TouchableOpacity
             onPress={handlePullRefresh}
             disabled={refreshing}
-            className="bg-white/20 border border-white/30 px-3 py-1.5 rounded-xl flex-row items-center"
+            style={{
+              backgroundColor: isWide ? "#F1F5F9" : "rgba(255,255,255,0.18)",
+              paddingHorizontal: isWide ? 12 : 10,
+              paddingVertical: isWide ? 8 : 6,
+              borderRadius: 10,
+              flexDirection: "row",
+              alignItems: "center",
+            }}
           >
-            <Ionicons name="sync" size={14} color="#FFFFFF" />
-            <Text className="text-white text-xs font-bold ml-1.5">Sync</Text>
+            <Ionicons name="sync" size={14} color={isWide ? THEME.textSecondary : "#FFFFFF"} />
+            <Text style={{ color: isWide ? THEME.textPrimary : "#FFFFFF", fontSize: 12, fontWeight: "700", marginLeft: 5 }}>
+              Sync
+            </Text>
           </TouchableOpacity>
-        </ResponsiveContainer>
-      </View>
+        }
+      />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -318,7 +307,7 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
       >
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ padding: isWide ? 20 : 14, paddingBottom: 110 }}
+          contentContainerStyle={{ padding: isWide ? 14 : 10, paddingBottom: 76 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -331,52 +320,49 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
             />
           }
         >
-          <ResponsiveContainer maxWidth={1120}>
-            {/* ── Top KPI Strip ── */}
-            <View className="flex-row gap-2.5 mb-4">
-              <View className="flex-1 bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
+          <ResponsiveContainer maxWidth={1200}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
+              <View style={{ flex: 1, minWidth: isWide ? 200 : "30%" }} className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
                 <View className="flex-row items-center justify-between mb-1">
-                  <Text className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                  <Text className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider" numberOfLines={1}>
                     Reachable
                   </Text>
-                  <View className="w-6 h-6 rounded-lg bg-blue-50 items-center justify-center">
-                    <Ionicons name="people" size={13} color={THEME.primary} />
+                  <View className="w-7 h-7 rounded-xl bg-blue-50 items-center justify-center">
+                    <Ionicons name="people" size={14} color={THEME.primary} />
                   </View>
                 </View>
                 <Text className="text-xl font-black text-slate-900">{totalCustomers}</Text>
-                <Text className="text-[10px] text-slate-500 font-medium mt-0.5">Customers with phone</Text>
+                <Text className="text-[10px] text-slate-500 font-medium mt-0.5" numberOfLines={1}>Customers with phone</Text>
               </View>
 
-              <View className="flex-1 bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
+              <View style={{ flex: 1, minWidth: isWide ? 200 : "30%" }} className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
                 <View className="flex-row items-center justify-between mb-1">
-                  <Text className="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider">
+                  <Text className="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider" numberOfLines={1}>
                     VIP Patrons
                   </Text>
-                  <View className="w-6 h-6 rounded-lg bg-amber-100 items-center justify-center">
-                    <Ionicons name="star" size={13} color={THEME.warning} />
+                  <View className="w-7 h-7 rounded-xl bg-amber-100 items-center justify-center">
+                    <Ionicons name="star" size={14} color={THEME.warning} />
                   </View>
                 </View>
                 <Text className="text-xl font-black text-slate-900">{vipCount}</Text>
-                <Text className="text-[10px] text-slate-500 font-medium mt-0.5">≥{vipThreshold} visits / regular</Text>
+                <Text className="text-[10px] text-slate-500 font-medium mt-0.5" numberOfLines={1}>≥{vipThreshold} visits / regular</Text>
               </View>
 
-              <View className="flex-1 bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
+              <View style={{ flex: 1, minWidth: isWide ? 200 : "100%" }} className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
                 <View className="flex-row items-center justify-between mb-1">
-                  <Text className="text-[10px] font-extrabold text-emerald-700 uppercase tracking-wider">
+                  <Text className="text-[10px] font-extrabold text-emerald-700 uppercase tracking-wider" numberOfLines={1}>
                     Menu Items
                   </Text>
-                  <View className="w-6 h-6 rounded-lg bg-emerald-50 items-center justify-center">
-                    <Ionicons name="cube" size={13} color={THEME.success} />
+                  <View className="w-7 h-7 rounded-xl bg-emerald-50 items-center justify-center">
+                    <Ionicons name="cube" size={14} color={THEME.success} />
                   </View>
                 </View>
                 <Text className="text-xl font-black text-slate-900">{catalogues.length}</Text>
-                <Text className="text-[10px] text-slate-500 font-medium mt-0.5">Ready for catalogue</Text>
+                <Text className="text-[10px] text-slate-500 font-medium mt-0.5" numberOfLines={1}>Ready for catalogue</Text>
               </View>
             </View>
 
-            {/* ── Main Two-Column Studio on Tablet/Web ── */}
             <View style={isWide ? { flexDirection: "row", gap: 18, alignItems: "flex-start" } : undefined}>
-              {/* ── LEFT CARD: WhatsApp Campaign Composer ── */}
               <View
                 style={isWide ? { flex: 1.2 } : undefined}
                 className="bg-white rounded-2xl p-4 sm:p-5 mb-4 border border-slate-200 shadow-sm"
@@ -393,18 +379,17 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
                       </Text>
                     </View>
                   </View>
-                  <View className="bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                    <Text className="text-[10px] font-extrabold text-emerald-700">Direct Send</Text>
+                  <View className="bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+                    <Text className="text-[10px] font-extrabold text-blue-700">Direct Send</Text>
                   </View>
                 </View>
 
-                {/* Audience Segmented Switch */}
-                <Text className="text-xs font-bold text-slate-700 mb-2">Target Audience</Text>
-                <View className="flex-row bg-slate-100 p-1 rounded-xl border border-slate-200 mb-3">
+                <Text className="text-xs font-bold text-slate-700 mb-1.5">Target Audience</Text>
+                <View className="flex-row bg-slate-100 p-1 rounded-xl border border-slate-200 mb-2.5">
                   <TouchableOpacity
                     onPress={() => setBroadcastAudience("all")}
-                    className={`flex-1 py-2.5 rounded-lg flex-row items-center justify-center ${
-                      broadcastAudience === "all" ? "bg-blue-600 shadow-xs" : "bg-transparent"
+                    className={`flex-1 py-2 rounded-lg flex-row items-center justify-center ${
+                      broadcastAudience === "all" ? "bg-blue-600" : "bg-transparent"
                     }`}
                   >
                     <Ionicons
@@ -423,14 +408,14 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
 
                   <TouchableOpacity
                     onPress={() => setBroadcastAudience("vips")}
-                    className={`flex-1 py-2.5 rounded-lg flex-row items-center justify-center ${
-                      broadcastAudience === "vips" ? "bg-amber-500 shadow-xs" : "bg-transparent"
+                    className={`flex-1 py-2 rounded-lg flex-row items-center justify-center ${
+                      broadcastAudience === "vips" ? "bg-blue-600" : "bg-transparent"
                     }`}
                   >
                     <Ionicons
                       name="star"
                       size={15}
-                      color={broadcastAudience === "vips" ? "#FFFFFF" : "#D97706"}
+                      color={broadcastAudience === "vips" ? "#FFFFFF" : "#0F172A"}
                     />
                     <Text
                       className={`text-xs font-extrabold ml-1.5 ${
@@ -442,7 +427,6 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
                   </TouchableOpacity>
                 </View>
 
-                {/* Quick Templates */}
                 <Text className="text-xs font-bold text-slate-700 mb-2 mt-1">1-Tap Offer Templates</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-3.5">
                   {MARKETING_TEMPLATES.map((tmpl) => {
@@ -482,7 +466,6 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
                   })}
                 </ScrollView>
 
-                {/* Message Composer */}
                 <View className="flex-row items-center justify-between mb-1.5">
                   <Text className="text-xs font-bold text-slate-700">Campaign Message</Text>
                   <View className="flex-row items-center gap-2">
@@ -517,7 +500,6 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
                   }}
                 />
 
-                {/* Live WhatsApp Message Bubble Preview */}
                 {customBroadcastMsg.trim().length > 0 && (
                   <View className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 mb-3">
                     <View className="flex-row items-center mb-1.5">
@@ -537,7 +519,6 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
                   </View>
                 )}
 
-                {/* Auto Cloud Dispatch Switch */}
                 <View className="flex-row items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 mb-3.5">
                   <View className="flex-1 pr-3">
                     <Text className="text-xs font-bold text-slate-800">
@@ -576,7 +557,6 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
                 </TouchableOpacity>
               </View>
 
-              {/* ── RIGHT CARD: Digital Product Catalogue Studio ── */}
               <View
                 style={isWide ? { flex: 0.95 } : undefined}
                 className="bg-white rounded-2xl p-4 sm:p-5 mb-4 border border-slate-200 shadow-sm"
@@ -687,7 +667,6 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* ── Bulk Dispatcher Queue Modal ── */}
       <Modal
         visible={queueModalVisible}
         transparent
@@ -731,7 +710,6 @@ export default function MarketingScreen({ user, isActive = true, onOpenDrawer, o
               </TouchableOpacity>
             </View>
 
-            {/* Progress Bar */}
             <View className="h-2 bg-slate-100 rounded-full overflow-hidden mb-3.5">
               <View
                 style={{

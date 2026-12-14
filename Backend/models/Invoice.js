@@ -129,6 +129,12 @@ const invoiceSchema = new mongoose.Schema(
       default: "COUNTER",
       index: true,
     },
+    saleMode: {
+      type: String,
+      enum: ["SHOP", "EXHIBITION"],
+      default: "SHOP",
+      index: true,
+    },
     externalOrderId: {
       type: String,
       trim: true,
@@ -244,6 +250,7 @@ invoiceSchema.index({ userId: 1, invoiceDate: -1 });
 invoiceSchema.index({ userId: 1, invoiceNumber: 1 });
 invoiceSchema.index({ userId: 1, paymentMode: 1 });
 invoiceSchema.index({ userId: 1, orderSource: 1, invoiceDate: -1 });
+invoiceSchema.index({ userId: 1, saleMode: 1, invoiceDate: -1 });
 
 const Invoice = mongoose.model("Invoice", invoiceSchema);
 export default Invoice;

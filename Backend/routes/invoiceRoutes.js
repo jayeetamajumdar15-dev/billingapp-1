@@ -8,7 +8,7 @@ import User from "../models/User.js";
 import Table from "../models/Table.js";
 import Area from "../models/Area.js";
 import { protect } from "../middleware/authMiddleware.js";
-import { sendWhatsAppMessage, sendWhatsAppDocument, normalizeWhatsAppNumber } from "../services/whatsappService.js";
+import { sendWhatsAppMessage, sendWhatsAppDocument, normalizeWhatsAppNumber, getWhatsAppStatus } from "../services/whatsappService.js";
 import { generateInvoicePdfBuffer } from "../services/pdfService.js";
 import { enqueueJob } from "../services/jobQueueService.js";
 import { invalidateUserCache } from "../services/cacheService.js";
@@ -31,6 +31,10 @@ function resolveOrderSource(orderSource, paymentMode) {
   if (mode === "SWIGGY") return "SWIGGY";
   if (mode === "ZOMATO") return "ZOMATO";
   return "COUNTER";
+}
+
+function resolveSaleMode(saleMode) {
+  return String(saleMode || "").trim().toUpperCase() === "EXHIBITION" ? "EXHIBITION" : "SHOP";
 }
 
 function safeSecretEqual(a = "", b = "") {
@@ -85,7 +89,9 @@ router.get("/public/:id/pdf", async (req, res) => {
       "Content-Disposition",
       `inline; filename="Bill_${invoice.invoiceNumber || "receipt"}.pdf"`
     );
-    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
     return res.send(pdfBuffer);
   } catch (error) {
     console.error("Public PDF generation error:", error.message);
@@ -252,7 +258,6 @@ router.get("/public/:id", async (req, res) => {
   }
 });
 
-// Public Aggregator Webhook (UrbanPiper / Swiggy / Zomato Partner integration)
 router.post("/webhook/aggregator/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
@@ -427,6 +432,97 @@ router.post("/webhook/aggregator/:userId", async (req, res) => {
   }
 });
 
+function buildInvoiceWhatsAppPayload(
+  invoice,
+  business,
+  { destinationPhone = "", resolvedMapLocation = "", isUpdated = false } = {}
+) {
+  const shouldShowMap =
+    invoice.showGoogleMapOnBill !== false &&
+    business.showGoogleMapOnBill !== false;
+  const backendBase = getPublicBackendBase();
+  const versionSuffix = isUpdated ? `?v=${Date.now()}` : "";
+  const publicPdfUrl = `${backendBase}/api/invoices/public/${invoice._id}/pdf${versionSuffix}`;
+  const itemsSummary = (invoice.items || [])
+    .map((it) => {
+      const spiceSuffix = it.spiceLevel && it.spiceLevel !== "Medium" ? ` [${it.spiceLevel}]` : "";
+      return `• ${it.name}${spiceSuffix} x ${it.quantity} = Rs.${it.total}`;
+    })
+    .join("\n");
+
+  const petpoojaDate = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(new Date(isUpdated ? Date.now() : invoice.invoiceDate || invoice.createdAt || Date.now()))
+    .replace(",", "");
+
+  const storeTitle = business.businessName || "My Store";
+  const amountVal = Number(invoice.grandTotal || 0).toFixed(0);
+  const storePhoneClean = (business.phone || business.whatsappNumber || "").replace(/[^0-9]/g, "");
+  const feedbackStorePhone = storePhoneClean.length === 10 ? `91${storePhoneClean}` : storePhoneClean;
+  const invoiceNumStr = String(invoice.invoiceNumber || "");
+  const lovedUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Loved it! Fantastic experience with Order #${invoiceNumStr}`)}`;
+  const okayUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Okay. Order #${invoiceNumStr} was fine`)}`;
+  const needsImpUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Needs Improvement. Feedback for Order #${invoiceNumStr}`)}`;
+
+  const serviceChargeLine =
+    invoice.serviceChargeAmount > 0
+      ? `*Service Charge${invoice.serviceChargeRate ? ` (${invoice.serviceChargeRate}%)` : ""}:* Rs.${Number(
+          invoice.serviceChargeAmount
+        ).toFixed(0)}\n`
+      : "";
+  const discountLine =
+    invoice.discountTotal > 0 || invoice.regularDiscountAmount > 0
+      ? `Discount: -Rs.${((invoice.discountTotal || 0) + (invoice.regularDiscountAmount || 0)).toFixed(0)}\n`
+      : "";
+  const freebieLine = invoice.freebieItemGiven
+    ? `Complimentary Gift: ${invoice.freebieItemGiven}\n`
+    : "";
+  const mapLocation = resolvedMapLocation || business.googleMapLocation || invoice.googleMapLocation || "";
+  const mapLocationLine =
+    shouldShowMap && mapLocation ? `*Find Us on Google Maps:*\n${mapLocation}\n\n` : "";
+
+  const greetingLine = isUpdated
+    ? `Here is your *updated bill* for your order at *${storeTitle}*!`
+    : `Thank you for your order at *${storeTitle}*!`;
+  const billLabel = isUpdated ? `*Updated Bill No:* #${invoiceNumStr}` : `*Bill No:* #${invoiceNumStr}`;
+
+  const whatsappText =
+    `Dear Customer,\n\n` +
+    `${greetingLine}\n\n` +
+    `${billLabel}\n` +
+    `*Date & Time:* ${petpoojaDate}\n` +
+    `*Customer:* ${invoice.partyName || "Customer"}\n` +
+    `*Payment:* ${invoice.paymentMode || "CASH"}\n\n` +
+    `*ORDER DETAILS:*\n` +
+    `${itemsSummary}\n\n` +
+    `*Subtotal:* Rs.${Number(invoice.subtotal || invoice.grandTotal).toFixed(0)}\n` +
+    serviceChargeLine +
+    discountLine +
+    freebieLine +
+    `*Grand Total:* *Rs.${amountVal}*\n\n` +
+    `*View Full Bill Online:*\n${publicPdfUrl}\n\n` +
+    mapLocationLine +
+    `How was your experience with *${storeTitle}* today?\n` +
+    `_Tap to reply automatically in 1 click:_\n` +
+    `*Loved it!* -> ${lovedUrl}\n` +
+    `*Okay* -> ${okayUrl}\n` +
+    `*Needs Improvement* -> ${needsImpUrl}\n\n` +
+    `_Thank you! Visit again._`;
+
+  const whatsappUrl = destinationPhone
+    ? `https://wa.me/${destinationPhone}?text=${encodeURIComponent(whatsappText)}`
+    : "";
+
+  return { publicPdfUrl, whatsappText, whatsappUrl };
+}
+
 router.use(protect);
 const sendAutomaticWhatsAppBill = async (
   phone,
@@ -493,13 +589,18 @@ const sendAutomaticWhatsAppBill = async (
 };
 router.get("/", async (req, res) => {
   try {
-    const { startDate, endDate, paymentMode, orderSource, partyId, limit = 50 } = req.query;
+    const { startDate, endDate, paymentMode, orderSource, saleMode, partyId, limit = 50 } = req.query;
     const filter = { userId: req.user._id };
     if (paymentMode) {
       filter.paymentMode = paymentMode.toUpperCase();
     }
     if (orderSource) {
       filter.orderSource = orderSource.toUpperCase();
+    }
+    if (saleMode) {
+      const m = String(saleMode).trim().toUpperCase();
+      if (m === "EXHIBITION") filter.saleMode = "EXHIBITION";
+      else if (m === "SHOP") filter.saleMode = { $ne: "EXHIBITION" };
     }
     if (partyId) {
       filter.partyId = partyId;
@@ -551,6 +652,7 @@ router.post("/", async (req, res) => {
       items,
       paymentMode = "CASH",
       orderSource,
+      saleMode,
       externalOrderId = "",
       cashAmount,
       upiAmount,
@@ -617,7 +719,6 @@ router.post("/", async (req, res) => {
       const userVipOffer = req.user?.vipOffer || {};
       const vipOfferEnabled = isVipSchemeActive && userVipOffer.enabled !== false;
 
-      // Check custom individual discount first, fallback to All-VIP Offer
       if (!regularDiscountPercent && isRegularCustomer && applyRegularDiscount) {
         if (customer.customDiscountPercent > 0) {
           regularDiscountPercent = customer.customDiscountPercent;
@@ -626,7 +727,6 @@ router.post("/", async (req, res) => {
         }
       }
 
-      // Check custom individual freebie first, fallback to All-VIP Offer
       if (!freebieItem && isRegularCustomer && applyRegularDiscount) {
         if (customer.assignedFreebie && customer.assignedFreebie.trim()) {
           freebieItem = customer.assignedFreebie.trim();
@@ -640,7 +740,6 @@ router.post("/", async (req, res) => {
     const processedItems = [];
     const stockUpdates = [];
 
-    // Pre-fetch items to inspect BOM recipes for raw material deduction
     const itemIdsToFetch = items
       .map((it) => it.itemId || it._id)
       .filter((id) => id && mongoose.Types.ObjectId.isValid(id));
@@ -682,7 +781,6 @@ router.post("/", async (req, res) => {
 
       const matchedDbItem = validItemId ? dbItemMap.get(validItemId.toString()) : null;
 
-      // Smart POS multi-stage recipe management auto-deduction
       if (
         matchedDbItem?.recipe &&
         Array.isArray(matchedDbItem.recipe) &&
@@ -702,7 +800,6 @@ router.post("/", async (req, res) => {
             }
           }
         }
-        // Deduct finished good stock if tracked
         if (validItemId && matchedDbItem.itemType !== "RAW_MATERIAL") {
           stockUpdates.push({
             updateOne: {
@@ -720,7 +817,6 @@ router.post("/", async (req, res) => {
         });
       }
     }
-    // Compute Area Service Tax / Service Charge (Petpooja style)
     let finalServiceChargeRate = 0;
     let resolvedAreaName = (areaName || "").trim();
     if (serviceChargeRate !== undefined) {
@@ -794,6 +890,7 @@ router.post("/", async (req, res) => {
       grandTotal,
       paymentMode: mode,
       orderSource: resolvedSource,
+      saleMode: resolveSaleMode(saleMode),
       externalOrderId: String(externalOrderId || "").trim(),
       parcelMode: resolveParcelMode(processedItems),
       cashAmount: finalCash,
@@ -817,7 +914,6 @@ router.post("/", async (req, res) => {
       notes,
     });
 
-    // Update real-time Table status & live order reference
     if (tableId) {
       const isRunning = tableStatus === "RUNNING";
       await Table.findOneAndUpdate(
@@ -865,65 +961,17 @@ router.post("/", async (req, res) => {
       business.googleMapLocation = resolvedMapLocation;
       await business.save().catch(() => {});
     }
-    const shouldShowMap =
-      invoice.showGoogleMapOnBill !== false &&
-      business.showGoogleMapOnBill !== false;
-    const backendBase = getPublicBackendBase();
-    const publicPdfUrl = `${backendBase}/api/invoices/public/${invoice._id}/pdf`;
-    const itemsSummary = processedItems
-      .map((it, idx) => `• ${it.name} x ${it.quantity} = Rs.${it.total}`)
-      .join("\n");
-    const petpoojaDate = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Kolkata",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(new Date(invoice.invoiceDate || invoice.createdAt || currentTimestamp)).replace(",", "");
-    const storeTitle = business.businessName || "My Store";
-    const amountVal = Number(grandTotal || 0).toFixed(0);
-    const storePhoneClean = (business.phone || business.whatsappNumber || "").replace(/[^0-9]/g, "");
-    const feedbackStorePhone = storePhoneClean.length === 10 ? `91${storePhoneClean}` : storePhoneClean;
-    const invoiceNumStr = String(invoiceNumber || invoice.invoiceNumber || "");
-    const lovedUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Loved it! ⭐️ Fantastic experience with Order #${invoiceNumStr}`)}`;
-    const okayUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Okay 👍 Order #${invoiceNumStr} was fine`)}`;
-    const needsImpUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Needs Improvement 👎 Feedback for Order #${invoiceNumStr}`)}`;
-    const discountLine = (invoice.discountTotal > 0 || invoice.regularDiscountAmount > 0)
-      ? `🎉 Discount: -Rs.${((invoice.discountTotal || 0) + (invoice.regularDiscountAmount || 0)).toFixed(0)}\n`
-      : "";
-    const freebieLine = invoice.freebieItemGiven
-      ? `🎁 Complimentary Gift: ${invoice.freebieItemGiven}\n`
-      : "";
-    const mapLocationLine = (shouldShowMap && (resolvedMapLocation || business.googleMapLocation))
-      ? `📍 *Find Us on Google Maps:*\n${resolvedMapLocation || business.googleMapLocation}\n\n`
-      : "";
-    const whatsappText =
-      `Dear Customer,\n\n` +
-      `Thank you for your order at *${storeTitle}*!\n\n` +
-      `📋 *Bill No:* #${invoiceNumStr}\n` +
-      `📅 *Date & Time:* ${petpoojaDate}\n` +
-      `👤 *Customer:* ${invoice.partyName || "Customer"}\n` +
-      `💳 *Payment:* ${invoice.paymentMode || "CASH"}\n\n` +
-      `🛒 *ORDER DETAILS:*\n` +
-      `${itemsSummary}\n\n` +
-      `💵 *Subtotal:* Rs.${Number(invoice.subtotal || invoice.grandTotal).toFixed(0)}\n` +
-      discountLine +
-      freebieLine +
-      `💰 *Grand Total:* *Rs.${amountVal}*\n\n` +
-      `🔗 *View Full Bill Online:*\n${publicPdfUrl}\n\n` +
-      mapLocationLine +
-      `How was your experience with *${storeTitle}* today?\n` +
-      `_Tap to reply automatically in 1 click:_\n` +
-      `🌟 *Loved it!* ➔ ${lovedUrl}\n` +
-      `👍 *Okay* ➔ ${okayUrl}\n` +
-      `👎 *Needs Improvement* ➔ ${needsImpUrl}\n\n` +
-      `_Thank you! Visit again._ ✨`;
+    const { publicPdfUrl, whatsappText, whatsappUrl } = buildInvoiceWhatsAppPayload(invoice, business, {
+      destinationPhone,
+      resolvedMapLocation,
+      isUpdated: false,
+    });
     invalidateUserCache(req.user._id);
 
+    const waStatus = getWhatsAppStatus(req.user._id.toString());
+    const whatsappConnected = waStatus?.status === "connected";
     let whatsappQueued = false;
-    if (req.body.autoSendWhatsApp !== false && destinationPhone) {
+    if (req.body.autoSendWhatsApp !== false && destinationPhone && (whatsappConnected || waStatus?.status === "reconnecting")) {
       await enqueueJob("INVOICE_WHATSAPP_PDF", {
         invoiceId: invoice._id.toString(),
         userId: req.user._id.toString(),
@@ -933,15 +981,14 @@ router.post("/", async (req, res) => {
       whatsappQueued = true;
     }
 
-    const whatsappUrl = destinationPhone
-      ? `https://wa.me/${destinationPhone}?text=${encodeURIComponent(whatsappText)}`
-      : "";
     return res.status(201).json({
       success: true,
       message: "Invoice created successfully",
       invoice,
       whatsappSent: false,
       whatsappQueued,
+      whatsappConnected,
+      whatsappStatus: waStatus?.status || "disconnected",
       whatsappText,
       whatsappUrl,
       publicPdfUrl,
@@ -980,61 +1027,11 @@ router.post("/:id/send-whatsapp", async (req, res) => {
       business.googleMapLocation = resolvedMapLocation;
       await business.save().catch(() => {});
     }
-    const shouldShowMap =
-      invoice.showGoogleMapOnBill !== false &&
-      business.showGoogleMapOnBill !== false;
-    const backendBase = getPublicBackendBase();
-    const publicPdfUrl = `${backendBase}/api/invoices/public/${invoice._id}/pdf`;
-    const itemsSummary = (invoice.items || [])
-      .map((it) => `• ${it.name} x ${it.quantity} = Rs.${it.total}`)
-      .join("\n");
-    const petpoojaDate = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Kolkata",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(new Date(invoice.createdAt || invoice.invoiceDate || new Date())).replace(",", "");
-    const storeTitle = business.businessName || "My Store";
-    const amountVal = Number(invoice.grandTotal || 0).toFixed(0);
-    const storePhoneClean = (business.phone || business.whatsappNumber || "").replace(/[^0-9]/g, "");
-    const feedbackStorePhone = storePhoneClean.length === 10 ? `91${storePhoneClean}` : storePhoneClean;
-    const invoiceNumStr = String(invoice.invoiceNumber || "");
-    const lovedUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Loved it! ⭐️ Fantastic experience with Order #${invoiceNumStr}`)}`;
-    const okayUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Okay 👍 Order #${invoiceNumStr} was fine`)}`;
-    const needsImpUrl = `https://wa.me/${feedbackStorePhone}?text=${encodeURIComponent(`Needs Improvement 👎 Feedback for Order #${invoiceNumStr}`)}`;
-    const discountLine = (invoice.discountTotal > 0 || invoice.regularDiscountAmount > 0)
-      ? `🎉 Discount: -Rs.${((invoice.discountTotal || 0) + (invoice.regularDiscountAmount || 0)).toFixed(0)}\n`
-      : "";
-    const freebieLine = invoice.freebieItemGiven
-      ? `🎁 Complimentary Gift: ${invoice.freebieItemGiven}\n`
-      : "";
-    const mapLocationLine = (shouldShowMap && (resolvedMapLocation || business.googleMapLocation))
-      ? `📍 *Find Us on Google Maps:*\n${resolvedMapLocation || business.googleMapLocation}\n\n`
-      : "";
-    const whatsappText =
-      `Dear Customer,\n\n` +
-      `Thank you for your order at *${storeTitle}*!\n\n` +
-      `📋 *Bill No:* #${invoiceNumStr}\n` +
-      `📅 *Date & Time:* ${petpoojaDate}\n` +
-      `👤 *Customer:* ${invoice.partyName || "Customer"}\n` +
-      `💳 *Payment:* ${invoice.paymentMode || "CASH"}\n\n` +
-      `🛒 *ORDER DETAILS:*\n` +
-      `${itemsSummary}\n\n` +
-      `💵 *Subtotal:* Rs.${Number(invoice.subtotal || invoice.grandTotal).toFixed(0)}\n` +
-      discountLine +
-      freebieLine +
-      `💰 *Grand Total:* *Rs.${amountVal}*\n\n` +
-      `🔗 *View Full Bill Online:*\n${publicPdfUrl}\n\n` +
-      mapLocationLine +
-      `How was your experience with *${storeTitle}* today?\n` +
-      `_Tap to reply automatically in 1 click:_\n` +
-      `🌟 *Loved it!* ➔ ${lovedUrl}\n` +
-      `👍 *Okay* ➔ ${okayUrl}\n` +
-      `👎 *Needs Improvement* ➔ ${needsImpUrl}\n\n` +
-      `_Thank you! Visit again._ ✨`;
+    const { whatsappText, whatsappUrl } = buildInvoiceWhatsAppPayload(invoice, business, {
+      destinationPhone: targetPhone,
+      resolvedMapLocation,
+      isUpdated: true,
+    });
     let pdfBuffer = null;
     try {
       pdfBuffer = await generateInvoicePdfBuffer(invoice, business);
@@ -1054,7 +1051,6 @@ router.post("/:id/send-whatsapp", async (req, res) => {
       if (!invoice.partyPhone) invoice.partyPhone = targetPhone;
       await invoice.save();
     }
-    const whatsappUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(whatsappText)}`;
     return res.status(200).json({
       success: true,
       whatsappSent: sent,
@@ -1081,10 +1077,24 @@ router.put("/:id", async (req, res) => {
       partyPhone,
       items,
       paymentMode = "CASH",
+      orderSource,
+      saleMode,
+      externalOrderId,
       cashAmount,
       upiAmount,
       customDiscountPercent = 0,
       customFreebieItem = "",
+      areaId,
+      areaName,
+      tableId,
+      tableName,
+      pax,
+      serviceChargeRate,
+      tableStatus,
+      fssaiNumber,
+      printRestaurantLogo,
+      showDynamicUpiQr,
+      billFooterMessage,
       notes,
     } = req.body;
 
@@ -1092,7 +1102,6 @@ router.put("/:id", async (req, res) => {
       return res.status(400).json({ success: false, message: "At least one item is required" });
     }
 
-    // Revert previous item stocks
     if (existing.items && existing.items.length > 0) {
       const revertStockOps = existing.items
         .filter((it) => it.itemId)
@@ -1107,19 +1116,28 @@ router.put("/:id", async (req, res) => {
       }
     }
 
-    // Revert previous customer stats
+    let previousCustomerId = "";
+    let oldCustomer = null;
     if (existing.partyId) {
-      const oldCustomer = await Party.findOne({ _id: existing.partyId, userId: req.user._id });
-      if (oldCustomer) {
-        oldCustomer.totalSpent = Math.max(0, (oldCustomer.totalSpent || 0) - (existing.grandTotal || 0));
-        if (existing.paymentMode === "CREDIT") {
-          oldCustomer.balance = Math.max(0, (oldCustomer.balance || 0) - (existing.grandTotal || 0));
-        }
-        await oldCustomer.save().catch(() => {});
+      oldCustomer = await Party.findOne({ _id: existing.partyId, userId: req.user._id });
+    } else if (existing.partyPhone) {
+      const oldDigits = existing.partyPhone.toString().replace(/[^0-9]/g, "").slice(-10);
+      if (oldDigits.length === 10 && oldDigits !== "0000000000") {
+        oldCustomer = await Party.findOne({
+          userId: req.user._id,
+          $or: [{ phone: oldDigits }, { phone: `91${oldDigits}` }, { whatsappNumber: oldDigits }],
+        });
       }
     }
+    if (oldCustomer) {
+      previousCustomerId = String(oldCustomer._id);
+      oldCustomer.totalSpent = Math.max(0, (oldCustomer.totalSpent || 0) - (existing.grandTotal || 0));
+      if (existing.paymentMode === "CREDIT") {
+        oldCustomer.balance = Math.max(0, (oldCustomer.balance || 0) - (existing.grandTotal || 0));
+      }
+      await oldCustomer.save().catch(() => {});
+    }
 
-    // Process new customer
     let customer = null;
     let isRegularCustomer = false;
     let regularDiscountPercent = Number(customDiscountPercent) || 0;
@@ -1151,7 +1169,6 @@ router.put("/:id", async (req, res) => {
       }
     }
 
-    // Process items and stock updates
     let calculatedSubtotal = 0;
     let calculatedTaxTotal = 0;
     const processedItems = [];
@@ -1201,12 +1218,28 @@ router.put("/:id", async (req, res) => {
       await Item.bulkWrite(newStockOps, { ordered: false }).catch(() => {});
     }
 
-    const discountAmount = Math.round((calculatedSubtotal * regularDiscountPercent) / 100 * 100) / 100;
-    const totalBeforeRound = calculatedSubtotal + calculatedTaxTotal - discountAmount;
+    let finalServiceChargeRate = existing.serviceChargeRate || 0;
+    let resolvedAreaName = (areaName !== undefined ? areaName : existing.areaName || "").trim();
+    if (serviceChargeRate !== undefined) {
+      finalServiceChargeRate = Math.max(0, Number(serviceChargeRate) || 0);
+    } else if (areaId && String(areaId) !== String(existing.areaId || "")) {
+      try {
+        const matchedArea = await Area.findById(areaId).select("serviceChargeRate name").lean();
+        if (matchedArea) {
+          finalServiceChargeRate = matchedArea.serviceChargeRate || 0;
+          if (!resolvedAreaName) resolvedAreaName = matchedArea.name;
+        }
+      } catch {}
+    }
+    const serviceChargeAmount = Math.round((calculatedSubtotal * finalServiceChargeRate) / 100 * 100) / 100;
+
+    const discountAmount = Math.round(((calculatedSubtotal + serviceChargeAmount) * regularDiscountPercent) / 100 * 100) / 100;
+    const totalBeforeRound = calculatedSubtotal + calculatedTaxTotal + serviceChargeAmount - discountAmount;
     const grandTotal = Math.round(totalBeforeRound);
     const roundOff = Math.round((grandTotal - totalBeforeRound) * 100) / 100;
 
     const mode = paymentMode.toUpperCase();
+    const resolvedSource = resolveOrderSource(orderSource || existing.orderSource, mode);
     const isCredit = mode === "CREDIT";
     let finalCash = 0;
     let finalUpi = 0;
@@ -1219,9 +1252,15 @@ router.put("/:id", async (req, res) => {
       finalUpi = grandTotal;
     }
 
+    const destinationPhone = normalizeWhatsAppNumber(
+      partyPhone || (customer ? customer.whatsappNumber || customer.phone : "") || existing.partyPhone || ""
+    );
+    const resolvedTableId = tableId !== undefined ? tableId : existing.tableId;
+    const resolvedTableStatus = tableStatus || existing.tableStatus || "SETTLED";
+
     existing.partyId = customer ? customer._id : undefined;
     existing.partyName = customer ? customer.name : partyName || "Cash Customer";
-    existing.partyPhone = normalizeWhatsAppNumber(partyPhone || (customer ? customer.phone : ""));
+    existing.partyPhone = destinationPhone;
     existing.isRegularCustomer = isRegularCustomer;
     existing.items = processedItems;
     existing.regularDiscountAppliedPercent = regularDiscountPercent;
@@ -1229,33 +1268,119 @@ router.put("/:id", async (req, res) => {
     existing.freebieItemGiven = freebieItem;
     existing.subtotal = calculatedSubtotal;
     existing.taxTotal = calculatedTaxTotal;
+    existing.serviceChargeRate = finalServiceChargeRate;
+    existing.serviceChargeAmount = serviceChargeAmount;
     existing.discountTotal = discountAmount;
     existing.roundOff = roundOff;
     existing.grandTotal = grandTotal;
     existing.paymentMode = mode;
+    existing.orderSource = resolvedSource;
+    if (saleMode !== undefined) existing.saleMode = resolveSaleMode(saleMode);
+    if (externalOrderId !== undefined) existing.externalOrderId = String(externalOrderId || "").trim();
+    existing.parcelMode = resolveParcelMode(processedItems);
     existing.cashAmount = finalCash;
     existing.upiAmount = finalUpi;
     existing.paymentStatus = isCredit ? "UNPAID" : "PAID";
     existing.paidAmount = isCredit ? 0 : grandTotal;
     existing.dueAmount = isCredit ? grandTotal : 0;
+    existing.whatsappSent = false;
+    if (areaId !== undefined) existing.areaId = areaId || undefined;
+    existing.areaName = resolvedAreaName;
+    if (tableId !== undefined) existing.tableId = tableId || undefined;
+    if (tableName !== undefined) existing.tableName = (tableName || "").trim();
+    if (pax !== undefined) existing.pax = Number(pax) || 1;
+    existing.tableStatus = resolvedTableStatus;
+    if (req.body.googleMapLocation !== undefined) {
+      existing.googleMapLocation = String(req.body.googleMapLocation || "").trim();
+    }
+    if (req.body.showGoogleMapOnBill !== undefined) {
+      existing.showGoogleMapOnBill = Boolean(req.body.showGoogleMapOnBill);
+    }
+    if (fssaiNumber !== undefined) existing.fssaiNumber = String(fssaiNumber || "").trim();
+    if (printRestaurantLogo !== undefined) existing.printRestaurantLogo = Boolean(printRestaurantLogo);
+    if (showDynamicUpiQr !== undefined) existing.showDynamicUpiQr = Boolean(showDynamicUpiQr);
+    if (billFooterMessage !== undefined) existing.billFooterMessage = String(billFooterMessage || "").trim();
     if (notes !== undefined) existing.notes = notes;
 
     await existing.save();
 
+    if (resolvedTableId) {
+      const isRunning = resolvedTableStatus === "RUNNING";
+      await Table.findOneAndUpdate(
+        { _id: resolvedTableId, userId: req.user._id },
+        {
+          $set: {
+            status: isRunning ? "OCCUPIED" : "AVAILABLE",
+            currentInvoiceId: isRunning ? existing._id : null,
+            currentInvoiceNumber: isRunning ? existing.invoiceNumber : "",
+            runningTotal: isRunning ? grandTotal : 0,
+            itemsCount: isRunning ? processedItems.length : 0,
+            pax: Number(pax) || existing.pax || 1,
+            customerName: existing.partyName || "",
+            customerPhone: destinationPhone || "",
+            ...(isRunning ? {} : { seatedAt: null }),
+            notes: notes !== undefined ? notes : existing.notes || "",
+          },
+        }
+      ).catch(() => {});
+    }
+
+    if (oldCustomer && (!customer || previousCustomerId !== String(customer._id))) {
+      oldCustomer.visitCount = Math.max(0, (oldCustomer.visitCount || 1) - 1);
+      await oldCustomer.save().catch(() => {});
+    }
+
     if (customer) {
+      if (!previousCustomerId || previousCustomerId !== String(customer._id)) {
+        customer.visitCount = (customer.visitCount || 0) + 1;
+      }
       customer.totalSpent = (customer.totalSpent || 0) + grandTotal;
+      customer.lastVisitDate = existing.invoiceDate || new Date();
       if (isCredit) {
         customer.balance = (customer.balance || 0) + grandTotal;
       }
       await customer.save().catch(() => {});
     }
 
+    const business = req.user;
+    const resolvedMapLocation = (
+      req.body.googleMapLocation ||
+      existing.googleMapLocation ||
+      business.googleMapLocation ||
+      ""
+    ).trim();
+    const { publicPdfUrl, whatsappText, whatsappUrl } = buildInvoiceWhatsAppPayload(existing, business, {
+      destinationPhone,
+      resolvedMapLocation,
+      isUpdated: true,
+    });
+
     invalidateUserCache(req.user._id);
+
+    const waStatus = getWhatsAppStatus(req.user._id.toString());
+    const whatsappConnected = waStatus?.status === "connected";
+    let whatsappQueued = false;
+    if (req.body.autoSendWhatsApp !== false && destinationPhone && (whatsappConnected || waStatus?.status === "reconnecting")) {
+      await enqueueJob("INVOICE_WHATSAPP_PDF", {
+        invoiceId: existing._id.toString(),
+        userId: req.user._id.toString(),
+        destinationPhone,
+        whatsappText,
+      });
+      whatsappQueued = true;
+    }
 
     return res.status(200).json({
       success: true,
       message: `Invoice #${existing.invoiceNumber} updated successfully`,
       invoice: existing,
+      whatsappSent: false,
+      whatsappQueued,
+      whatsappConnected,
+      whatsappStatus: waStatus?.status || "disconnected",
+      whatsappText,
+      whatsappUrl,
+      publicPdfUrl,
     });
   } catch (error) {
     console.error("Update invoice error:", error.message);
@@ -1276,7 +1401,6 @@ router.delete("/:id", async (req, res) => {
       return res.status(404).json({ success: false, message: "Invoice not found" });
     }
 
-    // Restore item stocks
     if (invoice.items && invoice.items.length > 0) {
       const restockOps = invoice.items
         .filter((it) => it.itemId)
@@ -1291,17 +1415,25 @@ router.delete("/:id", async (req, res) => {
       }
     }
 
-    // Revert customer stats
+    let customerToRevert = null;
     if (invoice.partyId) {
-      const customer = await Party.findOne({ _id: invoice.partyId, userId: req.user._id });
-      if (customer) {
-        customer.visitCount = Math.max(0, (customer.visitCount || 1) - 1);
-        customer.totalSpent = Math.max(0, (customer.totalSpent || 0) - (invoice.grandTotal || 0));
-        if (invoice.paymentMode === "CREDIT") {
-          customer.balance = Math.max(0, (customer.balance || 0) - (invoice.grandTotal || 0));
-        }
-        await customer.save().catch(() => {});
+      customerToRevert = await Party.findOne({ _id: invoice.partyId, userId: req.user._id });
+    } else if (invoice.partyPhone) {
+      const delDigits = invoice.partyPhone.toString().replace(/[^0-9]/g, "").slice(-10);
+      if (delDigits.length === 10 && delDigits !== "0000000000") {
+        customerToRevert = await Party.findOne({
+          userId: req.user._id,
+          $or: [{ phone: delDigits }, { phone: `91${delDigits}` }, { whatsappNumber: delDigits }],
+        });
       }
+    }
+    if (customerToRevert) {
+      customerToRevert.visitCount = Math.max(0, (customerToRevert.visitCount || 1) - 1);
+      customerToRevert.totalSpent = Math.max(0, (customerToRevert.totalSpent || 0) - (invoice.grandTotal || 0));
+      if (invoice.paymentMode === "CREDIT") {
+        customerToRevert.balance = Math.max(0, (customerToRevert.balance || 0) - (invoice.grandTotal || 0));
+      }
+      await customerToRevert.save().catch(() => {});
     }
 
     await Invoice.deleteOne({ _id: invoice._id });

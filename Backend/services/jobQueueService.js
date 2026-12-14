@@ -76,7 +76,6 @@ async function handleInvoiceWhatsAppJob(payload) {
     await invoice.save().catch(() => {});
     console.log(`[Worker] Delivered Bill #${invoice.invoiceNumber} to ${destinationPhone} (user=${userId})`);
   } else if (isSnsSmsEnabled()) {
-    // Optional fallback SMS notification via AWS SNS if enabled
     const storeName = business?.businessName || "Our Store";
     const smsText = `Thank you for visiting ${storeName}! Bill #${invoice.invoiceNumber} Total: Rs.${Number(
       invoice.grandTotal || 0
@@ -157,11 +156,6 @@ async function drainLocalQueue() {
   }
 }
 
-/**
- * Enqueue an async background job.
- * Uses AWS SQS when configured, forwards to ms-messaging in microservice mode,
- * or falls back to local non-blocking queue in single-process mode.
- */
 export async function enqueueJob(type, payload, options = {}) {
   if (!options.forceLocal && isSqsConfigured()) {
     try {

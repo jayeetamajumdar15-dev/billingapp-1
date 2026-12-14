@@ -7,7 +7,7 @@ const TOKEN_KEY = "billing_auth_token";
 const USER_KEY = "billing_user_data";
 let authToken = null;
 export const RENDER_API_URL = "https://billingapi.duckdns.org/api";
-export const VERCEL_API_URL = RENDER_API_URL; // kept for compatibility
+export const VERCEL_API_URL = RENDER_API_URL;
 export const CLOUDFLARE_API_URL = RENDER_API_URL;
 export const DEFAULT_API_URL = RENDER_API_URL;
 let currentBaseUrl = DEFAULT_API_URL;
@@ -202,7 +202,6 @@ const request = async (endpoint, options = {}) => {
             expiresAt: Date.now() + GET_CACHE_TTL_MS,
           });
         } else if (method !== "GET") {
-          // Mutating write: clear stale client RAM cache so subsequent reads get fresh totals/lists
           invalidateClientApiCache();
         }
       }
@@ -221,7 +220,6 @@ const request = async (endpoint, options = {}) => {
 
       if (retriesLeft > 0 && isNetworkOrConnectError) {
         if (timeoutId) clearTimeout(timeoutId);
-        // Wait 800ms before retrying transient network hiccup
         await new Promise((r) => setTimeout(r, 800));
         return executeFetchWithRetry(retriesLeft - 1);
       }
@@ -408,7 +406,7 @@ export const api = {
       }),
   },
   dashboard: {
-    getStats: () => request("/dashboard/stats"),
+    getStats: (params = "") => request(`/dashboard/stats${params ? `?${params}` : ""}`),
   },
   parties: {
     getAll: (params = "") => request(`/parties${params ? `?${params}` : ""}`),
@@ -529,10 +527,10 @@ export const api = {
     getSalesCsvUrl: (params = "") => `${currentBaseUrl}/reports/sales/csv${params ? `?${params}` : ""}`,
     getInventoryPdfUrl: () => `${currentBaseUrl}/reports/inventory/pdf`,
     getInventoryCsvUrl: () => `${currentBaseUrl}/reports/inventory/csv`,
-    getPartiesPdfUrl: () => `${currentBaseUrl}/reports/parties/pdf`,
-    getPartiesCsvUrl: () => `${currentBaseUrl}/reports/parties/csv`,
-    getTopItems: (days = 365) => request(`/reports/top-items?days=${days}`),
-    getCategorySales: (days = 365) => request(`/reports/category-sales?days=${days}`),
+    getPartiesPdfUrl: (params = "") => `${currentBaseUrl}/reports/parties/pdf${params ? `?${params}` : ""}`,
+    getPartiesCsvUrl: (params = "") => `${currentBaseUrl}/reports/parties/csv${params ? `?${params}` : ""}`,
+    getTopItems: (days = 365, params = "") => request(`/reports/top-items?days=${days}${params ? `&${params}` : ""}`),
+    getCategorySales: (days = 365, params = "") => request(`/reports/category-sales?days=${days}${params ? `&${params}` : ""}`),
   },
   tables: {
     getAll: (params = "") => request(`/tables${params ? `?${params}` : ""}`),

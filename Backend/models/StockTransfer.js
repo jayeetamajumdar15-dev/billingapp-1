@@ -72,7 +72,7 @@ const stockTransferSchema = new mongoose.Schema(
         },
         reason: {
           type: String,
-          default: "", // for damaged return e.g. "Expired", "Packaging Leak", "Spoiled"
+          default: "",
         },
       },
     ],

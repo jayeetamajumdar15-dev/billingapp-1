@@ -45,7 +45,6 @@ router.get("/", async (req, res) => {
       filter.$expr = { $lte: ["$stock", "$lowStockThreshold"] };
     }
 
-    // Fast indexed query using { userId: 1, name: 1 } index
     const items = await Item.find(filter)
       .sort({ name: 1 })
       .lean();
@@ -351,7 +350,6 @@ router.get("/:id/sales-stats", async (req, res) => {
       lastSoldAt: null,
     };
 
-    // Daily breakdown for this item in Asia/Kolkata timezone
     const dailyAgg = await Invoice.aggregate([
       { $match: { userId: req.user._id } },
       { $unwind: "$items" },
@@ -696,6 +694,11 @@ router.post("/", async (req, res) => {
       unit = "PCS",
       lowStockThreshold = 5,
       imageUrl,
+      itemType = "FINISHED_GOOD",
+      isDineInAvailable = true,
+      isOnlineAvailable = true,
+      isExhibitionAvailable = false,
+      exhibitionPrice = null,
     } = req.body;
 
     if (!name || sellingPrice === undefined) {
@@ -718,6 +721,11 @@ router.post("/", async (req, res) => {
       }
     }
 
+    const parsedExhibitionPrice =
+      exhibitionPrice !== undefined && exhibitionPrice !== null && exhibitionPrice !== ""
+        ? Number(exhibitionPrice)
+        : null;
+
     const item = await Item.create({
       userId: req.user._id,
       name: name.trim(),
@@ -731,6 +739,11 @@ router.post("/", async (req, res) => {
       unit,
       lowStockThreshold: Number(lowStockThreshold) || 5,
       imageUrl,
+      itemType,
+      isDineInAvailable: Boolean(isDineInAvailable),
+      isOnlineAvailable: Boolean(isOnlineAvailable),
+      isExhibitionAvailable: Boolean(isExhibitionAvailable),
+      exhibitionPrice: Number.isFinite(parsedExhibitionPrice) ? parsedExhibitionPrice : null,
     });
     invalidateUserCache(req.user._id);
 
@@ -762,7 +775,22 @@ router.put("/:id", async (req, res) => {
       unit,
       lowStockThreshold,
       imageUrl,
+      itemType,
+      isDineInAvailable,
+      isOnlineAvailable,
+      isExhibitionAvailable,
+      exhibitionPrice,
     } = req.body;
+
+    const exhibitionPriceUpdate =
+      exhibitionPrice !== undefined
+        ? {
+            exhibitionPrice:
+              exhibitionPrice === null || exhibitionPrice === "" || isNaN(Number(exhibitionPrice))
+                ? null
+                : Number(exhibitionPrice),
+          }
+        : {};
 
     const item = await Item.findOneAndUpdate(
       { _id: req.params.id, userId: req.user._id },
@@ -780,6 +808,11 @@ router.put("/:id", async (req, res) => {
           lowStockThreshold: Number(lowStockThreshold),
         }),
         ...(imageUrl !== undefined && { imageUrl }),
+        ...(itemType !== undefined && { itemType }),
+        ...(isDineInAvailable !== undefined && { isDineInAvailable: Boolean(isDineInAvailable) }),
+        ...(isOnlineAvailable !== undefined && { isOnlineAvailable: Boolean(isOnlineAvailable) }),
+        ...(isExhibitionAvailable !== undefined && { isExhibitionAvailable: Boolean(isExhibitionAvailable) }),
+        ...exhibitionPriceUpdate,
       },
       { new: true, runValidators: true }
     );

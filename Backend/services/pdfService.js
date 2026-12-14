@@ -1,21 +1,6 @@
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 
-/**
- * Generate a clean, authentic, commercial-grade POS & Restaurant receipt PDF.
- * Layout modeled after Petpooja & crisp thermal POS receipts:
- * - Centered Store Logo (toggleable in Settings)
- * - Centered Bold Store Name, Address, Phone, Email, GSTIN & FSSAI
- * - Clean Left-Aligned Bill Metadata (Bill No, Table, Area, PAX, Created On, Customer)
- * - Crisp 4-column Item Table (Item Name, Qty, Rate, Total) with clean wrapping
- * - Bill Break-ups: Subtotal, Area Service Charge / Tax, GST, Discounts, Rounding, Grand Total
- * - Dynamic UPI Payment QR Code right on the bill (scan to pay exact amount)
- * - Customizable Footer Message & Google Maps Link
- *
- * @param {Object} invoice
- * @param {Object} storeInfo
- * @returns {Promise<Buffer>}
- */
 export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
   return new Promise(async (resolve, reject) => {
     try {
@@ -44,12 +29,11 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
         invoice.showDynamicUpiQr !== false &&
         Boolean(upiId);
 
-      const pageWidth = 240; // ~80mm crisp POS receipt width
+      const pageWidth = 240;
       const leftX = 14;
-      const contentWidth = pageWidth - leftX * 2; // 212pt
+      const contentWidth = pageWidth - leftX * 2;
       const rightX = leftX + contentWidth;
 
-      // Load logo buffer if available and enabled
       let logoBuf = null;
       if (printLogoEnabled) {
         try {
@@ -80,7 +64,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
         }
       }
 
-      // Generate Dynamic UPI QR Code buffer
       let upiQrBuf = null;
       if (showDynamicUpiQr) {
         try {
@@ -96,7 +79,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
         }
       }
 
-      // Estimate dynamic page height cleanly
       let estimatedHeight = 250;
       if (logoBuf) estimatedHeight += 64;
       if (storeAddress) estimatedHeight += Math.ceil(storeAddress.length / 30) * 11 + 4;
@@ -119,7 +101,7 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
       if (invoice.freebieItemGiven) estimatedHeight += 13;
       if (invoice.taxTotal > 0) estimatedHeight += 13;
       if (invoice.paymentMode === "UPI/CASH") estimatedHeight += 14;
-      if (upiQrBuf) estimatedHeight += 145; // Dynamic UPI QR block
+      if (upiQrBuf) estimatedHeight += 145;
       const totalSaved = (invoice.discountTotal || 0) + (invoice.regularDiscountAmount || 0);
       if (totalSaved > 0) estimatedHeight += 18;
       if (invoice.notes) estimatedHeight += 16;
@@ -158,7 +140,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
 
       doc.y = 14;
 
-      // ─── 1. CENTERED RESTAURANT LOGO (Customizable) ─────────────────────────
       if (logoBuf) {
         try {
           const logoSize = 54;
@@ -174,7 +155,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
         }
       }
 
-      // ─── 2. RESTAURANT HEADER (Customizable Details) ─────────────────────────
       doc
         .fontSize(12.5)
         .font("Helvetica-Bold")
@@ -250,7 +230,7 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
           .fontSize(8)
           .font("Helvetica-Bold")
           .fillColor("#2563EB")
-          .text("📍 View on Google Maps", leftX, doc.y + 1, {
+          .text("View on Google Maps", leftX, doc.y + 1, {
             width: contentWidth,
             align: "center",
             link: cleanMapUrl,
@@ -262,7 +242,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
       drawDashedLine(doc.y);
       doc.y += 7;
 
-      // ─── 3. BILL & TABLE METADATA BLOCK ─────────────────────────────────────
       const rawDate = invoice.invoiceDate || invoice.createdAt || new Date();
       const formattedDate = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Asia/Kolkata",
@@ -294,7 +273,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
       doc.fontSize(8.5).font("Helvetica-Bold").fillColor("#0F172A");
       doc.text(`Bill No: ${billNo}`, leftX, doc.y, { width: contentWidth });
 
-      // Table & Dine-in Area info (Petpooja style)
       if (invoice.tableName) {
         const areaTag = invoice.areaName ? ` (${invoice.areaName})` : "";
         const paxTag = invoice.pax ? ` • ${invoice.pax} Guests` : "";
@@ -317,7 +295,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
       drawDashedLine(doc.y);
       doc.y += 6;
 
-      // ─── 4. ITEMS TABLE ─────────────────────────────────────────────────────
       const colItemX = leftX;
       const colItemW = 104;
       const colQtyX = leftX + 106;
@@ -348,7 +325,8 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
               ? " [PARCEL]"
               : ` [${pQty}P/${qty - pQty}D]`
             : "";
-        const name = `${(it.name || "Item").toString()}${parcelLabel}`;
+        const spiceLabel = it.spiceLevel ? ` [Spice: ${it.spiceLevel}]` : "";
+        const name = `${(it.name || "Item").toString()}${spiceLabel}${parcelLabel}`;
         const rateVal = Number(it.sellingPrice ?? it.price ?? it.rate ?? 0);
         const totalVal = Number(it.total ?? rateVal * qty);
 
@@ -374,7 +352,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
       drawDashedLine(doc.y);
       doc.y += 6;
 
-      // ─── 5. BILL BREAK-UPS & TOTALS SECTION ─────────────────────────────────
       const printRow = (label, value, isBold = false, color = "#1E293B", fontSize = 8.4) => {
         const y = doc.y;
         doc.fontSize(fontSize).font(isBold ? "Helvetica-Bold" : "Helvetica").fillColor(color);
@@ -448,7 +425,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
           });
       }
 
-      // ─── 6. DYNAMIC UPI PAYMENT QR CODE (Petpooja Style) ─────────────────────
       if (upiQrBuf) {
         doc.y += 6;
         drawDashedLine(doc.y);
@@ -488,7 +464,6 @@ export function generateInvoicePdfBuffer(invoice, storeInfo = {}) {
           });
       }
 
-      // ─── 7. CUSTOMIZABLE FOOTER MESSAGE ─────────────────────────────────────
       doc.y += 6;
       drawDashedLine(doc.y);
       doc.y += 7;
